@@ -151,6 +151,7 @@
   <div class="tabs">
     <button id="tb-pagos" class="active" onclick="showTab('pagos')">Pagos fijos</button>
     <button id="tb-coch" onclick="showTab('cochera')">Cochera Pilay</button>
+    <button id="tb-plan" onclick="showTab('planes')">Planes Pilay</button>
     <button id="tb-ing" onclick="showTab('ingresos')">Ingresos</button>
     <button id="tb-inf" onclick="showTab('informe')">Informe</button>
   </div>
@@ -186,6 +187,16 @@
     </div>
     <div id="cochErr" class="aviso err" hidden></div>
     <div id="cochApp"><div class="msg">Leyendo los comprobantes de Pilay…</div></div>
+  </div>
+
+  <!-- ===================== PLANES PILAY (portal) ===================== -->
+  <div id="panel-planes" class="panel" hidden>
+    <div class="svhead">
+      <div><h2>Planes Pilay</h2><div class="sub2" id="planAct">Leyendo los planes…</div></div>
+      <button class="btn primary" id="btnPlan" onclick="loadPilay(true)">Actualizar desde Pilay</button>
+    </div>
+    <div id="planErr" class="aviso err" hidden></div>
+    <div id="planApp"><div class="msg">Leyendo los planes de Pilay…</div></div>
   </div>
 
   <!-- ===================== INGRESOS ===================== -->
@@ -243,7 +254,8 @@
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
-  let GASTOS=[], curTab='pagos', COCH=null;
+  let GASTOS=[], curTab='pagos', COCH=null, PLANES=null;
+  const PILAY_URL = "https://n8n.mahra-ai.online/webhook/personal-planes-pilay";
   let statusMap={}, montoMap={}, fechaMap={}, incomeMap={}, refMap={};
   try{refMap=JSON.parse(localStorage.getItem(RF_KEY))||{}}catch(e){}
   try{statusMap=JSON.parse(localStorage.getItem(ST_KEY))||{}}catch(e){}
@@ -388,6 +400,8 @@
     curTab=t;
     document.getElementById('panel-pagos').hidden=(t!=='pagos');
     document.getElementById('panel-cochera').hidden=(t!=='cochera');
+    document.getElementById('panel-planes').hidden=(t!=='planes');
+    document.getElementById('tb-plan').classList.toggle('active',t==='planes');
     document.getElementById('panel-ingresos').hidden=(t!=='ingresos');
     document.getElementById('panel-informe').hidden=(t!=='informe');
     document.getElementById('tb-pagos').classList.toggle('active',t==='pagos');
@@ -396,20 +410,39 @@
     document.getElementById('tb-inf').classList.toggle('active',t==='informe');
     refresh();
   }
-  function refresh(){ if(curTab==='pagos') renderPagos(); else if(curTab==='cochera') renderCochera(); else if(curTab==='ingresos') renderIngresos(); else renderInforme(); }
+  function refresh(){ if(curTab==='pagos') renderPagos(); else if(curTab==='cochera') renderCochera(); else if(curTab==='planes') renderPlanes(); else if(curTab==='ingresos') renderIngresos(); else renderInforme(); }
 
   /* ---------- datos ---------- */
   const estadoDe=(det,key)=>statusMap[det+'||'+key]||'pendiente';
   // factura de un servicio conectado que vence en el mes "key" (YYYY-MM)
   function facturaDe(det,key){
+    const pl=planDe(det); if(pl) return cuotaPilay(pl,det,key);
     if(det!==COCHERA_DET||!COCH||!Array.isArray(COCH.comprobantes)) return null;
     const fs=COCH.comprobantes.filter(c=>String(c.vencimiento||'').slice(0,7)===key);
     if(!fs.length) return null;
-    return {total:fs.reduce((s,c)=>s+(+c.total||0),0), mora:fs.reduce((s,c)=>s+(+c.mora||0),0), vto:fs[0].vencimiento, numero:fs.map(c=>c.numero).join(', ')};
+    return {fuente:'Tango', total:fs.reduce((s,c)=>s+(+c.total||0),0), mora:fs.reduce((s,c)=>s+(+c.mora||0),0), vto:fs[0].vencimiento, numero:'Factura '+fs.map(c=>c.numero).join(', ')};
+  }
+  // Planes Pilay (portal clientes.pilay.com.ar, vía flujo n8n personal)
+  const planDe=det=>PLANES?Object.values(PLANES).find(p=>p&&p.gasto===det&&!p.error):null;
+  function cuotaPilay(pl,det,key){
+    const g=GASTOS.find(x=>(x.DETALLE||'').trim()===det), dia=String((g&&g['DIA VENCIMIENTO'])||'10').padStart(2,'0');
+    if(statusMap[det+'||'+key]==='pagado') return null;
+    const its=(pl.deuda||[]).filter(d=>d.periodo===key);
+    if(its.length) return {fuente:'Pilay', total:its.reduce((s,d)=>s+(+d.importe||0),0), mora:0, vto:key+'-'+dia, numero:'Cuota impaga: '+its.map(d=>d.concepto).join(' + ')};
+    // mes todavía no emitido: se estima con la última cuota impaga (ordinaria + anticipo de aguinaldo)
+    const pers=[...new Set((pl.deuda||[]).filter(d=>!/inter[eé]s/i.test(d.concepto)).map(d=>d.periodo))].sort();
+    const ult=pers[pers.length-1], ultPago=(pl.pagos||[]).filter(p=>p.pct>=100).map(p=>p.periodo).sort().pop()||'';
+    if(ult&&key>ult&&key>ultPago&&statusMap[det+'||'+key]!=='pagado'){
+      const est=(pl.deuda||[]).filter(d=>d.periodo===ult&&!/inter[eé]s/i.test(d.concepto)).reduce((s,d)=>s+(+d.importe||0),0);
+      return {fuente:'Pilay', estimado:true, total:est, mora:0, vto:key+'-'+dia, numero:'Estimado con la cuota de '+ult+' (el valor final depende del índice CAC)'};
+    }
+    return null;
   }
   // monto de referencia del mes: factura conectada > último monto pagado > monto de gastos.json
   function refOf(g,key){
-    const det=(g.DETALLE||'').trim(), f=facturaDe(det,key);
+    const det=(g.DETALLE||'').trim(), k=det+'||'+key;
+    if(statusMap[k]==='pagado'&&montoMap[k]!=null&&planDe(det)) return num(montoMap[k]); // plan ya pagado: vale lo que se pagó
+    const f=facturaDe(det,key);
     if(f) return f.total;
     if(refMap[det]!=null) return num(refMap[det]);
     return num(g['MONTO ACTUALIZADO']);
@@ -478,7 +511,7 @@
       const na=est==='noaplica';
       const cat=(g.CATEGORIA||'').toString().trim(), sub=(g.SUBCATEGORIA||'').toString().trim();
       const catH = cat? `<span class="sub">${esc(cat)}${sub?' · '+esc(sub):''}</span>` : '';
-      const facH = (fac? `<span class="tag" title="Factura ${esc(fac.numero)}, tomada de Tango">Tango</span>${fac.mora>0?`<span class="tag bad" title="La factura de este mes incluye ${fmt(fac.mora)} de intereses por mora (ya sumados en el total)">Incluye ${fmt(fac.mora)} de intereses</span>`:''}` : '')
+      const facH = (fac? `<span class="tag" title="${esc(fac.numero)}, tomado de ${esc(fac.fuente)}">${esc(fac.fuente)}${fac.estimado?' · estimado':''}</span>${fac.mora>0?`<span class="tag bad" title="La factura de este mes incluye ${fmt(fac.mora)} de intereses por mora (ya sumados en el total)">Incluye ${fmt(fac.mora)} de intereses</span>`:''}` : '')
         + (origenDe(sk).indexOf('auto:')===0? `<span class="tag" title="Cargado automáticamente (${esc(origenDe(sk).slice(5))})">Auto</span>` : '')
         + (g.DEBITO? '<span class="tag" title="Se debita solo: se marca pagado el día del vencimiento">Débito</span>' : '');
       tr.innerHTML=`<td class="gasto">${esc(det)}${facH}${catH}</td>`+
@@ -735,10 +768,64 @@
       <tfoot><tr><td class="tot-lbl">Total</td><td class="n">${fm2(c.total)}</td></tr></tfoot></table></details>`;
   }
 
+  /* ---------- PLANES PILAY ---------- */
+  async function loadPilay(actualizar){
+    const btn=document.getElementById('btnPlan'), err=document.getElementById('planErr');
+    if(actualizar){ btn.disabled=true; btn.textContent='Consultando Pilay…'; }
+    err.hidden=true;
+    try{
+      const r=await fetch(PILAY_URL+(actualizar?'?accion=actualizar':''),{cache:'no-store'});
+      if(!r.ok) throw new Error('el servidor respondió '+r.status);
+      const d=await r.json();
+      if(!d||!d.planes||!Object.keys(d.planes).length) throw new Error('no hay datos guardados todavía');
+      PLANES=d.planes;
+      if(actualizar) await leerServidor();
+    }catch(e){
+      err.textContent=(actualizar?'No se pudo actualizar: ':'No se pudieron leer los planes: ')+e.message+(PLANES?'. Se siguen mostrando los datos anteriores.':'');
+      err.hidden=false;
+    }
+    if(actualizar){ btn.disabled=false; btn.textContent='Actualizar desde Pilay'; }
+    if(GASTOS.length||curTab==='planes') refresh();
+  }
+  function renderPlanes(){
+    const box=document.getElementById('planApp'), act=document.getElementById('planAct');
+    if(!PLANES){ act.textContent='Sin datos todavía'; box.innerHTML='<div class="msg">Todavía no hay datos de los planes. Tocá <b>Actualizar desde Pilay</b>.</div>'; return; }
+    const ps=Object.values(PLANES).sort((a,b)=>String(a.titular).localeCompare(String(b.titular)));
+    const fechas=ps.map(p=>p.actualizado).filter(Boolean).sort();
+    act.textContent='Portal Pilay · datos del '+(fechas.length?fechas[0].split(' ').map((x,i)=>i?x:fdl(x)).join(' '):'—');
+    const mesTxt=p=>perTxt(p);
+    box.innerHTML=ps.map(p=>{
+      const av=(p.avisos||[]).length?`<div class="aviso">${p.avisos.map(esc).join(' · ')}</div>`:'';
+      if(p.error&&!p.deuda) return `<h3 style="font-size:15px;margin:6px 0 8px">${esc(p.gasto)}</h3>${av}`;
+      const deuda=p.deuda||[], tot=deuda.reduce((s,d)=>s+(+d.importe||0),0);
+      const inter=deuda.filter(d=>/inter[eé]s/i.test(d.concepto)).reduce((s,d)=>s+(+d.importe||0),0);
+      const pend=[...new Set(deuda.filter(d=>/^Cuota Ordinaria/i.test(d.concepto)).map(d=>d.periodo))].sort();
+      const filasD=deuda.slice().sort((a,b)=>String(a.periodo).localeCompare(String(b.periodo))).map(d=>{
+        const venc=d.periodo&&d.periodo<hoyISO().slice(0,7);
+        return `<tr class="${/inter[eé]s/i.test(d.concepto)?'mora':''}"><td>${esc(d.concepto)}</td><td>${venc?'<span class="est bad">▲ Vencida</span>':'<span class="est warn">● Del mes</span>'}</td><td class="n">${fm2(d.importe)}</td></tr>`;
+      }).join('');
+      const pagos=(p.pagos||[]).filter(x=>x.pagado>0).slice().sort((a,b)=>String(b.periodo).localeCompare(String(a.periodo))).slice(0,12);
+      const filasP=pagos.map(x=>`<tr><td>${esc(mesTxt(x.periodo))}</td><td>${esc(x.tipo)}${x.cuota?' N° '+esc(x.cuota):''}</td><td class="n">${fm2(x.pagado)}</td><td class="n">${Math.round(x.pct)} %</td></tr>`).join('');
+      const d=t=>`<div style="color:var(--mut);font-size:12px;margin-top:4px">${t}</div>`;
+      return `<h3 style="font-size:15px;margin:8px 0 10px">${esc(p.gasto)} <span style="color:var(--mut);font-weight:500;font-size:12.5px">· contrato ${esc(p.contrato)}</span></h3>${av}
+      <div class="kpis">
+        <div class="kpi ${tot>0?'bad':'good'}"><div class="k">Deuda</div><div class="v">${fmt(tot)}</div>${d(pend.length?pend.length+' cuota'+(pend.length>1?'s':'')+' impaga'+(pend.length>1?'s':'')+': '+pend.map(mesTxt).join(', '):'Sin cuotas impagas')}</div>
+        <div class="kpi"><div class="k">Último pago</div><div class="v">${fdl(p.ultimo_pago)}</div>${d(p.ultimo_pago?diasA(p.ultimo_pago)*-1+' días atrás':'')}</div>
+        <div class="kpi ${inter>0?'bad':''}"><div class="k">Intereses por mora impagos</div><div class="v">${fmt(inter)}</div>${d('Incluidos en la deuda')}</div>
+        <div class="kpi"><div class="k">Valor de cuota (adelanto)</div><div class="v">${fmt(p.valor_cuota)}</div>${d('Provisorio, según índice CAC')}</div>
+      </div>
+      ${deuda.length?`<details class="fac" open><summary><span><span class="lb">Cuotas impagas</span>${deuda.length} conceptos</span><span></span><span></span><span></span><span class="num">${fm2(tot)}</span></summary>
+        <table><thead><tr><th>Concepto</th><th>Estado</th><th class="n">Importe</th></tr></thead><tbody>${filasD}</tbody></table></details>`:''}
+      ${pagos.length?`<details class="fac"><summary><span><span class="lb">Pagos</span>últimos ${pagos.length}</span><span></span><span></span><span></span><span class="num"></span></summary>
+        <table><thead><tr><th>Período</th><th>Concepto</th><th class="n">Pagado</th><th class="n">%</th></tr></thead><tbody>${filasP}</tbody></table></details>`:''}`;
+    }).join('<div style="height:14px"></div>')+'<p class="msg">Los pagos se marcan solos en <b>Pagos fijos</b> cuando Pilay imputa la cuota (puede tardar unos días después de pagar). Las boletas se generan y pagan en el portal de Pilay.</p>';
+  }
+
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
   initPickers();
   loadPagos(false);
   loadCochera(false);
+  loadPilay(false);
   leerServidor();
 </script>
 </body>
