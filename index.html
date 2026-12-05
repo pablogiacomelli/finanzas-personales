@@ -945,7 +945,10 @@
     const box=document.getElementById('anualApp');
     if(!GASTOS.length){ box.innerHTML='<div class="msg">Cargando la lista de gastos…</div>'; return; }
     const totMes=Array(12).fill(0); let totAll=0;
-    const filas=GASTOS.map(g=>{
+    // Lo que ya terminó (convenios pagados, planes finalizados) se oculta en la vista anual, salvo que se pida verlo
+    const terminado=g=>!!(g.HASTA&&g.HASTA<hoyK), verTerm=localStorage.getItem('pf-ver-terminados')==='1';
+    const nTerm=GASTOS.filter(terminado).length;
+    const filas=GASTOS.filter(g=>verTerm||!terminado(g)).map(g=>{
       const det=(g.DETALLE||'').trim(); let deudaFila=0;
       const celdas=MESES3.map((mn,m)=>{ const key=keyOf(y,m), e=estadoCelda(g,key);
         if(e.deuda){ deudaFila+=e.deuda; totMes[m]+=e.deuda; }
@@ -954,7 +957,8 @@
       const cat=(g.CATEGORIA||'').toString().trim(), fin=g.HASTA&&g.HASTA<hoyK?' · terminó en '+perTxt(g.HASTA).toLowerCase():'';
       return `<tr><td>${esc(det)}${cat||fin?`<span class="sub">${esc(cat+fin)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
     }).join('');
-    box.innerHTML=`<div class="anual-wrap"><table class="anual"><thead><tr><th>Concepto</th>${MESES3.map(m=>`<th>${m}</th>`).join('')}<th style="text-align:right">Deuda</th></tr></thead><tbody>${filas}</tbody>
+    const toggle=nTerm?`<div style="display:flex;justify-content:flex-end;margin:-4px 0 8px"><button class="btn" style="font-size:12px;padding:6px 12px" onclick="localStorage.setItem('pf-ver-terminados','${verTerm?'0':'1'}');renderAnual()">${verTerm?'Ocultar terminados':'Mostrar terminados ('+nTerm+')'}</button></div>`:'';
+    box.innerHTML=toggle+`<div class="anual-wrap"><table class="anual"><thead><tr><th>Concepto</th>${MESES3.map(m=>`<th>${m}</th>`).join('')}<th style="text-align:right">Deuda</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr><td>Deuda por mes</td>${totMes.map(v=>`<td class="tot" style="text-align:center;font-size:11px">${v>0?fmtK(v):''}</td>`).join('')}<td class="tot">${fmt(totAll)}</td></tr></tfoot></table></div>
       <p class="msg">Tocá una celda para ver el detalle. "Deuda" suma lo vencido sin pagar; en los planes Pilay también lo que falta de un mes pagado en parte. Los meses anteriores a diciembre 2026 sin datos se muestran rayados, salvo que el servicio conectado informe deuda.</p>`;
   }
