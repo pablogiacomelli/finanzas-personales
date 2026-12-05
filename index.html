@@ -354,9 +354,17 @@
   const mismoPago=(a,b)=>a&&b&&(a.estado||'pendiente')===(b.estado||'pendiente')&&(a.monto==null?null:+a.monto)===(b.monto==null?null:+b.monto)&&(a.fecha||'')===(b.fecha||'');
   // origen de un pago: si quedó igual a lo que cargó el servidor, conserva su origen (p. ej. auto:debito); si no, es manual
   function origenDe(k){ const c='pago|'+k.replace('||','|'); const s=serverRows&&serverRows[c]; if(!s) return 'manual'; let o=null; try{o=JSON.parse(s);}catch(e){} return (o&&mismoPago(o,pagoVal(k))&&o.origen)||'manual'; }
+  const filaServidor=c=>{ try{ return (serverRows&&serverRows[c])?JSON.parse(serverRows[c]):{}; }catch(e){ return {}; } };
+  // Datos de resumen (tarjetas) guardados en la fila del mes: saldo, mínimo, vencimiento, cierre, intereses
+  const resumenDe=(det,key)=>{ const r=filaServidor('pago|'+det+'|'+key); return r.saldo!=null?r:null; };
   function filasLocales(){
     const f={}, ks=new Set([...Object.keys(statusMap),...Object.keys(montoMap),...Object.keys(fechaMap)]);
-    ks.forEach(k=>{ if(k.indexOf('||')<0) return; const v=pagoVal(k); if(v.estado==='pendiente'&&v.monto==null&&!v.fecha) return; v.origen=origenDe(k); f['pago|'+k.replace('||','|')]=JSON.stringify(v); });
+    ks.forEach(k=>{ if(k.indexOf('||')<0) return;
+      const c='pago|'+k.replace('||','|'), base=filaServidor(c), p=pagoVal(k);
+      const extras=Object.keys(base).some(x=>!['estado','monto','fecha','origen'].includes(x)); // datos del resumen (saldo, mínimo, vto…)
+      if(p.estado==='pendiente'&&p.monto==null&&!p.fecha&&!extras) return;
+      const v=Object.assign({},base,p); if(p.monto==null) delete v.monto; if(!p.fecha) delete v.fecha; v.origen=origenDe(k);
+      f[c]=JSON.stringify(v); });
     for(const d in refMap){ if(refMap[d]!=null) f['ref|'+d]=JSON.stringify(num(refMap[d])); }
     for(const m in incomeMap){ if(Array.isArray(incomeMap[m])&&incomeMap[m].length) f['ingresos|'+m]=JSON.stringify(incomeMap[m]); }
     return f;
@@ -492,6 +500,9 @@
   function facturaDe(det,key){
     const pl=planDe(det); if(pl) return cuotaPilay(pl,det,key);
     if(EPE&&esEpe(det)) return cuotaEpe(det,key);
+    const rs=resumenDe(det,key);
+    if(rs){ if(statusMap[det+'||'+key]==='pagado') return null;
+      return {fuente:'Resumen', deuda:true, total:+rs.saldo||0, mora:+rs.intereses||0, vto:rs.vto, numero:'Resumen cierre '+fdl(rs.cierre)+' · saldo '+fmt(rs.saldo)+' · mínimo '+fmt(rs.minimo)}; }
     if(det!==COCHERA_DET||!COCH||!Array.isArray(COCH.comprobantes)) return null;
     const fs=COCH.comprobantes.filter(c=>String(c.vencimiento||'').slice(0,7)===key);
     if(!fs.length) return null;
@@ -532,6 +543,7 @@
   function refOf(g,key){
     const det=(g.DETALLE||'').trim(), k=det+'||'+key;
     if(statusMap[k]==='pagado'&&montoMap[k]!=null&&planDe(det)) return num(montoMap[k]); // plan ya pagado: vale lo que se pagó
+    const rs=resumenDe(det,key); if(rs) return +rs.saldo||0;                                // tarjeta: saldo del resumen
     const f=facturaDe(det,key);
     if(f) return f.total;
     if(refMap[det]!=null) return num(refMap[det]);
@@ -935,7 +947,9 @@
     if(!cargado&&key<inicioDe(det)&&!(fac&&fac.deuda)) return {c:'sd',t:'Sin datos (antes de empezar a usar la app)'};
     let vto=fac&&fac.vto?fac.vto:'';
     if(!vto){ const d=parseInt(g['DIA VENCIMIENTO'],10), ult=new Date(+key.slice(0,4),+key.slice(5,7),0).getDate(); vto=key+'-'+String(d>0?Math.min(d,ult):ult).padStart(2,'0'); }
-    if(st==='encurso') return {c:'parcial',t:'En curso · '+fmt(ref)+' · vence el '+fdl(vto)};
+    if(st==='encurso'){ const rs=resumenDe(det,key), m=montoMap[k];
+      if(rs) return {c:'parcial',t:'Pagó '+fmt(num(m||0))+' de '+fmt(rs.saldo)+' (mínimo '+fmt(rs.minimo)+(num(m||0)<rs.minimo?', no cubrió el mínimo':'')+') · vencía el '+fdl(rs.vto)};
+      return {c:'parcial',t:'En curso · '+fmt(ref)+' · vence el '+fdl(vto)}; }
     if(vto<hoyISO()) return {c:'deuda',t:'Adeudado '+fmt(ref)+' · venció el '+fdl(vto)+(fac?' ('+fac.fuente+')':''),deuda:ref};
     return {c:'pend',t:'A vencer '+fmt(ref)+' · vence el '+fdl(vto)};
   }
