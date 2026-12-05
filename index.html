@@ -475,7 +475,19 @@
   function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
 
   /* ---------- datos ---------- */
-  const estadoDe=(det,key)=>statusMap[det+'||'+key]||'pendiente';
+  const estadoDe=(det,key)=>statusMap[det+'||'+key]||(verificado(det,key)?'pagado':'pendiente');
+  // Sin deuda verificada: el servicio conectado (Pilay, EPE) no informa deuda en ese mes y el vencimiento ya pasó.
+  // Devuelve la fuente ('Pilay' o 'EPE') o '' si no se puede verificar.
+  function verificado(det,key){
+    const hoy=hoyISO(); if(key>hoy.slice(0,7)) return '';
+    const g=GASTOS.find(x=>(x.DETALLE||'').trim()===det), d=parseInt(g&&g['DIA VENCIMIENTO'],10)||10;
+    const ult=new Date(+key.slice(0,4),+key.slice(5,7),0).getDate(), vto=key+'-'+String(Math.min(d,ult)).padStart(2,'0');
+    if(vto>=hoy) return '';
+    const pl=planDe(det);
+    if(pl) return (pl.deuda||[]).some(x=>x.periodo===key)?'':'Pilay';
+    if(EPE&&esEpe(det)){ let hay=false; Object.values(EPE).forEach(c=>(c.suministros||[]).forEach(s=>(s.deudas||[]).forEach(x=>{ if(epeGasto(s.cli,x.periodo)===det&&String(x.vto).slice(0,7)===key) hay=true; }))); return hay?'':'EPE'; }
+    return '';
+  }
   // factura de un servicio conectado que vence en el mes "key" (YYYY-MM)
   function facturaDe(det,key){
     const pl=planDe(det); if(pl) return cuotaPilay(pl,det,key);
@@ -573,7 +585,7 @@
     const now=new Date(), isCur=(y===now.getFullYear()&&m===now.getMonth());
     GASTOS.forEach(g=>{
       const det=(g.DETALLE||'').trim(), sk=det+'||'+key;
-      const est=statusMap[sk]||'pendiente', mto=montoMap[sk];
+      const est=estadoDe(det,key), mto=montoMap[sk], verif=!statusMap[sk]&&est==='pagado'?verificado(det,key):'';
       const fac=facturaDe(det,key), refN=refOf(g,key);
       const ref=refN>0?fmt(refN):'';
       let vto=(g['DIA VENCIMIENTO']||'').toString().trim();
@@ -591,6 +603,7 @@
       const catH = cat? `<span class="sub">${esc(cat)}${sub?' · '+esc(sub):''}</span>` : '';
       const facH = (fac? `<span class="tag" title="${esc(fac.numero)}, tomado de ${esc(fac.fuente)}">${esc(fac.fuente)}${fac.estimado?' · estimado':''}</span>${fac.mora>0?`<span class="tag bad" title="La factura de este mes incluye ${fmt(fac.mora)} de intereses por mora (ya sumados en el total)">Incluye ${fmt(fac.mora)} de intereses</span>`:''}` : '')
         + (origenDe(sk).indexOf('auto:')===0? `<span class="tag" title="Cargado automáticamente (${esc(origenDe(sk).slice(5))})">Auto</span>` : '')
+        + (verif? `<span class="tag" title="${esc(verif)} no informa deuda para este mes">Sin deuda · ${esc(verif)}</span>` : '')
         + (g.DEBITO? '<span class="tag" title="Se debita solo: se marca pagado el día del vencimiento">Débito</span>' : '');
       tr.innerHTML=`<td class="gasto">${esc(det)}${facH}${catH}</td>`+
         `<td class="ref">${esc(ref||'—')}</td>`+
@@ -909,6 +922,7 @@
       const pl=planDe(det), resto=pl?(pl.deuda||[]).filter(d=>d.periodo===key).reduce((s,d)=>s+(+d.importe||0),0):0;
       const m=montoMap[k], f=fechaMap[k];
       if(resto>0) return {c:'parcial',t:'Pagado '+(m!=null?fmt(num(m)):'')+' · falta '+fmt(resto),deuda:resto};
+      if(!cargado) return {c:'ok',t:'Sin deuda según '+verificado(det,key)};
       return {c:'ok',t:'Pagado'+(m!=null?' '+fmt(num(m)):'')+(f?' el '+fdl(f):'')};
     }
     const fac=facturaDe(det,key), ref=refOf(g,key);
