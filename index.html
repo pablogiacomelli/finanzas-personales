@@ -121,7 +121,7 @@
 <div class="wrap">
   <header>
     <h1>Finanzas Personales</h1>
-    <p>Pagos fijos, servicios conectados, ingresos e informe. Todo se ve por el mes y año elegidos. Los estados y montos se guardan en este navegador.</p>
+    <p>Pagos fijos, servicios conectados, ingresos e informe. Todo se ve por el mes y año elegidos. Lo que tiene una fuente automática se carga solo.</p>
   </header>
 
   <div class="periodbar">
@@ -134,7 +134,9 @@
       <button class="nav" style="width:auto;padding:0 12px;font-size:12.5px" onclick="exportPagos()" title="Descargar un respaldo de todo lo cargado">⬇ Exportar</button>
       <button class="nav" style="width:auto;padding:0 12px;font-size:12.5px" onclick="document.getElementById('impFile').click()" title="Restaurar desde un respaldo">⬆ Importar</button>
       <input type="file" id="impFile" accept="application/json,.json" style="display:none" onchange="if(this.files[0]){importPagos(this.files[0]);this.value='';}">
+      <button class="nav" style="width:auto;padding:0 12px;font-size:12.5px" onclick="pedirClave()" title="Cargar la clave para guardar en el servidor">🔑 Clave</button>
       <span id="ioStatus" style="font-size:11.5px;color:var(--mut)"></span>
+      <span id="syncStatus" style="font-size:11.5px;color:var(--mut)">Conectando con el servidor…</span>
     </span>
   </div>
 
@@ -214,7 +216,7 @@
     </div>
   </div>
 
-  <div class="foot">La lista de gastos sale de <b>gastos.json</b>. Estados, montos, fechas e ingresos se guardan por mes en este navegador: usá <b>Exportar</b> para tener un respaldo. Al marcar <b>Pagado</b>, ese monto pasa a ser el de referencia del gasto. Los gastos con servicio conectado (<span class="tag">Tango</span>) toman el monto y el vencimiento de la factura del mes. El gasto se imputa al mes de la <b>fecha de pago</b> (no al de la cuota): si pagás en julio una cuota de junio, cuenta en julio.</div>
+  <div class="foot">La lista de gastos sale de <b>gastos.json</b>. Estados, montos, fechas e ingresos se guardan en el servidor (n8n personal); para guardar hace falta la <b>🔑 Clave</b>. Los gastos con <span class="tag">Débito</span> se marcan pagados solos el día del vencimiento (<span class="tag">Auto</span>). Al marcar <b>Pagado</b>, ese monto pasa a ser el de referencia del gasto. Los gastos con servicio conectado (<span class="tag">Tango</span>) toman el monto y el vencimiento de la factura del mes. El gasto se imputa al mes de la <b>fecha de pago</b> (no al de la cuota): si pagás en julio una cuota de junio, cuenta en julio.</div>
 </div>
 
 <script>
@@ -222,6 +224,9 @@
   // Servicio conectado (flujo n8n PERSONAL, sin relación con los del negocio)
   const COCHERA_URL = "https://n8n.mahra-ai.online/webhook/personal-cochera-pilay";
   const COCHERA_DET = "COCHERA PILAY";
+  // Estado guardado en el servidor (flujo n8n PERSONAL "Datos"): leer es libre, guardar pide la clave de la app
+  const DATA_URL = "https://n8n.mahra-ai.online/webhook/personal-finanzas";
+  const KEY_K = "pf-clave";
   const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
   const MESES3 = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
@@ -251,7 +256,78 @@
 
   function curPeriod(){const m=+document.getElementById('selMes').value,y=+document.getElementById('selAnio').value;return {y,m,key:keyOf(y,m)};}
   // guardar + respaldo espejo (protege ante corrupción; para respaldo real usá "Exportar")
-  const _save=(key,val)=>{ const s=JSON.stringify(val); localStorage.setItem(key,s); try{localStorage.setItem(key+'-bak',s);}catch(e){} };
+  const _save=(key,val)=>{ const s=JSON.stringify(val); localStorage.setItem(key,s); try{localStorage.setItem(key+'-bak',s);}catch(e){} programarSync(); };
+
+  /* ---------- Sincronización con el servidor ---------- */
+  let serverRows=null, origenSrv={}, syncT=null, syncando=false;
+  const pagoVal=k=>{ const v={estado:statusMap[k]||'pendiente'}; if(montoMap[k]!=null) v.monto=num(montoMap[k]); if(fechaMap[k]) v.fecha=fechaMap[k]; return v; };
+  const mismoPago=(a,b)=>a&&b&&(a.estado||'pendiente')===(b.estado||'pendiente')&&(a.monto==null?null:+a.monto)===(b.monto==null?null:+b.monto)&&(a.fecha||'')===(b.fecha||'');
+  // origen de un pago: si quedó igual a lo que cargó el servidor, conserva su origen (p. ej. auto:debito); si no, es manual
+  function origenDe(k){ const c='pago|'+k.replace('||','|'); const s=serverRows&&serverRows[c]; if(!s) return 'manual'; let o=null; try{o=JSON.parse(s);}catch(e){} return (o&&mismoPago(o,pagoVal(k))&&o.origen)||'manual'; }
+  function filasLocales(){
+    const f={}, ks=new Set([...Object.keys(statusMap),...Object.keys(montoMap),...Object.keys(fechaMap)]);
+    ks.forEach(k=>{ if(k.indexOf('||')<0) return; const v=pagoVal(k); if(v.estado==='pendiente'&&v.monto==null&&!v.fecha) return; v.origen=origenDe(k); f['pago|'+k.replace('||','|')]=JSON.stringify(v); });
+    for(const d in refMap){ if(refMap[d]!=null) f['ref|'+d]=JSON.stringify(num(refMap[d])); }
+    for(const m in incomeMap){ if(Array.isArray(incomeMap[m])&&incomeMap[m].length) f['ingresos|'+m]=JSON.stringify(incomeMap[m]); }
+    return f;
+  }
+  function aplicarServidor(filas){
+    serverRows={};
+    for(const c in filas){ serverRows[c]=JSON.stringify(filas[c]); }
+    for(const c in filas){
+      const v=filas[c], p=c.split('|');
+      if(p[0]==='pago'&&p.length>=3){ const k=p.slice(1,-1).join('|')+'||'+p[p.length-1];
+        statusMap[k]=v.estado||'pendiente'; if(v.monto!=null) montoMap[k]=v.monto; else delete montoMap[k]; if(v.fecha) fechaMap[k]=v.fecha; else delete fechaMap[k]; }
+      else if(p[0]==='ref') refMap[p.slice(1).join('|')]=v;
+      else if(p[0]==='ingresos') incomeMap[p[1]]=v;
+    }
+    localStorage.setItem(ST_KEY,JSON.stringify(statusMap)); localStorage.setItem(MT_KEY,JSON.stringify(montoMap));
+    localStorage.setItem(FE_KEY,JSON.stringify(fechaMap)); localStorage.setItem(IN_KEY,JSON.stringify(incomeMap)); localStorage.setItem(RF_KEY,JSON.stringify(refMap));
+  }
+  async function leerServidor(){
+    try{
+      const r=await fetch(DATA_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({accion:'leer'}),cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json(); if(!d||!d.ok) throw new Error('respuesta inválida');
+      aplicarServidor(d.filas||{}); estadoSync('Sincronizado con el servidor'); refresh(); programarSync();
+    }catch(e){ estadoSync('Sin conexión con el servidor: se usa lo guardado en este navegador',true); }
+  }
+  function programarSync(){ clearTimeout(syncT); syncT=setTimeout(sincronizar,800); }
+  async function sincronizar(){
+    if(serverRows===null||syncando) return;
+    const loc=filasLocales(), cambios=[];
+    for(const c in loc){ if(loc[c]!==serverRows[c]) cambios.push({clave:c,valor:JSON.parse(loc[c])}); }
+    for(const c in serverRows){ if(!(c in loc)) cambios.push({clave:c,valor:null}); }
+    if(!cambios.length) return;
+    const key=localStorage.getItem(KEY_K)||'';
+    if(!key){ estadoSync('Falta la clave (🔑): los cambios quedan solo en este navegador',true); return; }
+    syncando=true;
+    try{
+      const r=await fetch(DATA_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({accion:'guardar',key,cambios}),cache:'no-store'});
+      const d=await r.json();
+      if(!d.ok){
+        if(d.error==='clave_incorrecta'){ localStorage.removeItem(KEY_K); throw new Error('la clave no es correcta, volvé a cargarla (🔑)'); }
+        if(d.error==='sin_clave_configurada') throw new Error('todavía no hay clave cargada en n8n');
+        throw new Error(d.error||'error');
+      }
+      cambios.forEach(c=>{ if(c.valor===null) delete serverRows[c.clave]; else serverRows[c.clave]=JSON.stringify(c.valor); });
+      estadoSync('Guardado en el servidor');
+    }catch(e){ estadoSync('No se guardó en el servidor: '+e.message,true); }
+    syncando=false;
+  }
+  function estadoSync(t,warn){ const el=document.getElementById('syncStatus'); if(!el) return; el.textContent=t; el.style.color=warn?'var(--warn)':'var(--mut)'; }
+  function pedirClave(){
+    let bg=document.getElementById('keyBg');
+    if(!bg){ bg=document.createElement('div'); bg.id='keyBg'; bg.className='modal-bg'; document.body.appendChild(bg); bg.addEventListener('click',e=>{ if(e.target===bg) bg.style.display='none'; }); }
+    bg.innerHTML=`<div class="modal"><h3>Clave de la app</h3><p class="msub">Es la clave que cargaste en n8n (tabla personal_finanzas_acceso). Se guarda solo en este navegador.</p>
+      <input type="password" id="keyIn" class="txt-in" autocomplete="current-password" placeholder="Clave">
+      <div class="mact" style="margin-top:14px"><span></span><span><button class="btn" id="keyCancel">Cancelar</button> <button class="btn primary" id="keyOk">Guardar</button></span></div></div>`;
+    bg.style.display='flex';
+    const ok=()=>{ const v=document.getElementById('keyIn').value.trim(); if(v){ localStorage.setItem(KEY_K,v); } bg.style.display='none'; sincronizar(); };
+    document.getElementById('keyOk').onclick=ok; document.getElementById('keyCancel').onclick=()=>{ bg.style.display='none'; };
+    document.getElementById('keyIn').addEventListener('keydown',e=>{ if(e.key==='Enter') ok(); });
+    document.getElementById('keyIn').focus();
+  }
   const saveStatus=()=>_save(ST_KEY,statusMap);
   const saveMonto=()=>_save(MT_KEY,montoMap);
   const saveFecha=()=>_save(FE_KEY,fechaMap);
@@ -360,7 +436,7 @@
       if(!Array.isArray(d)) throw new Error('formato inesperado');
       GASTOS=d.filter(x=>x&&String(x.detalle||'').trim()).map(x=>({
         DETALLE:String(x.detalle).trim(), CATEGORIA:x.categoria||'', SUBCATEGORIA:x.subcategoria||'',
-        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto)
+        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto), DEBITO:!!x.debito
       }));
       if(GASTOS.length===0) throw new Error('la lista está vacía');
       refresh();
@@ -394,7 +470,9 @@
       const na=est==='noaplica';
       const cat=(g.CATEGORIA||'').toString().trim(), sub=(g.SUBCATEGORIA||'').toString().trim();
       const catH = cat? `<span class="sub">${esc(cat)}${sub?' · '+esc(sub):''}</span>` : '';
-      const facH = fac? `<span class="tag" title="Factura ${esc(fac.numero)}, tomada de Tango">Tango</span>${fac.mora>0?`<span class="tag bad" title="La factura incluye intereses por mora">Mora ${fmt(fac.mora)}</span>`:''}` : '';
+      const facH = (fac? `<span class="tag" title="Factura ${esc(fac.numero)}, tomada de Tango">Tango</span>${fac.mora>0?`<span class="tag bad" title="La factura de este mes incluye ${fmt(fac.mora)} de intereses por mora (ya sumados en el total)">Incluye ${fmt(fac.mora)} de intereses</span>`:''}` : '')
+        + (origenDe(sk).indexOf('auto:')===0? `<span class="tag" title="Cargado automáticamente (${esc(origenDe(sk).slice(5))})">Auto</span>` : '')
+        + (g.DEBITO? '<span class="tag" title="Se debita solo: se marca pagado el día del vencimiento">Débito</span>' : '');
       tr.innerHTML=`<td class="gasto">${esc(det)}${facH}${catH}</td>`+
         `<td class="ref">${esc(ref||'—')}</td>`+
         `<td class="vto">${vtoH}</td>`+
@@ -643,7 +721,7 @@
       <span><span class="lb">${esc(tipo)}</span>${esc(c.numero)}</span>
       <span><span class="lb">Vence</span>${fdl(c.vencimiento)}</span>
       <span>${estadoFactura(c)}</span>
-      <span>${c.mora>0?`<span class="tag bad">Mora ${fmt(c.mora)}</span>`:''}</span>
+      <span>${c.mora>0?`<span class="tag bad" title="Intereses por mora incluidos en el total">Incluye ${fmt(c.mora)} de intereses</span>`:''}</span>
       <span class="num">${fm2(c.total)}</span></summary>
       <table><thead><tr><th>Concepto</th><th class="n">Importe</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr><td class="tot-lbl">Total</td><td class="n">${fm2(c.total)}</td></tr></tfoot></table></details>`;
@@ -652,6 +730,7 @@
   initPickers();
   loadPagos(false);
   loadCochera(false);
+  leerServidor();
 </script>
 </body>
 </html>

@@ -11,7 +11,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  7900,
-        "vto":  3
+        "vto":  3,
+        "debito":  true
     },
     {
         "detalle":  "API DTO BV PELLEGRINI",
@@ -32,7 +33,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  24700,
-        "vto":  3
+        "vto":  3,
+        "debito":  true
     },
     {
         "detalle":  "EXPENSAS DTO BV PELEGRINI",
@@ -74,7 +76,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  6900,
-        "vto":  3
+        "vto":  3,
+        "debito":  true
     },
     {
         "detalle":  "LUZ BV PELLEGRINI",
@@ -109,7 +112,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  30300,
-        "vto":  3
+        "vto":  3,
+        "debito":  true
     },
     {
         "detalle":  "PATENTE CRV - CONVENIO",
@@ -158,7 +162,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  4300,
-        "vto":  6
+        "vto":  6,
+        "debito":  true
     },
     {
         "detalle":  "TARJETA VISA COMAFI",
