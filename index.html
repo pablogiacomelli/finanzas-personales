@@ -502,6 +502,7 @@
     if(EPE&&esEpe(det)) return cuotaEpe(det,key);
     const rs=resumenDe(det,key);
     if(rs){ if(statusMap[det+'||'+key]==='pagado') return null;
+      if(rs.cuota) return {fuente:'Cupón', deuda:true, total:+rs.saldo||0, mora:+rs.multas||0, vto:rs.vto, numero:'Cupón cuota '+rs.cuota+' · total '+fmt(rs.saldo)+(rs.multas?' · incluye '+fmt(rs.multas)+' de multas':'')};
       return {fuente:'Resumen', deuda:true, total:+rs.saldo||0, mora:+rs.intereses||0, vto:rs.vto, numero:'Resumen cierre '+fdl(rs.cierre)+' · saldo '+fmt(rs.saldo)+' · mínimo '+fmt(rs.minimo)}; }
     if(det!==COCHERA_DET||!COCH||!Array.isArray(COCH.comprobantes)) return null;
     const fs=COCH.comprobantes.filter(c=>String(c.vencimiento||'').slice(0,7)===key);
