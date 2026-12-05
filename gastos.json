@@ -1,0 +1,212 @@
+[
+    {
+        "detalle":  "AGUAS MAMA",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  34000,
+        "vto":  6
+    },
+    {
+        "detalle":  "AMAZON PRIME",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "ENTRETENIMIENTO",
+        "monto":  7900,
+        "vto":  3
+    },
+    {
+        "detalle":  "API DTO BV PELLEGRINI",
+        "categoria":  "IMPUESTOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  13200,
+        "vto":  null
+    },
+    {
+        "detalle":  "COCHERA PILAY",
+        "categoria":  "ALQUILERES",
+        "subcategoria":  "AUTO",
+        "monto":  141000,
+        "vto":  10
+    },
+    {
+        "detalle":  "DISNEY PLUS",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "ENTRETENIMIENTO",
+        "monto":  24700,
+        "vto":  3
+    },
+    {
+        "detalle":  "EXPENSAS DTO BV PELEGRINI",
+        "categoria":  "EXPENSAS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  181500,
+        "vto":  10
+    },
+    {
+        "detalle":  "EXPENSAS MOLINOS",
+        "categoria":  "EXPENSAS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  345200,
+        "vto":  10
+    },
+    {
+        "detalle":  "EXPENSAS MOLINOS - CONVENIO",
+        "categoria":  "EXPENSAS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  351700,
+        "vto":  10
+    },
+    {
+        "detalle":  "GAS",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  39300,
+        "vto":  27
+    },
+    {
+        "detalle":  "GAS MAMA",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  27000,
+        "vto":  6
+    },
+    {
+        "detalle":  "HBO MAX",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "ENTRETENIMIENTO",
+        "monto":  6900,
+        "vto":  3
+    },
+    {
+        "detalle":  "LUZ BV PELLEGRINI",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  77200,
+        "vto":  null
+    },
+    {
+        "detalle":  "LUZ BV PELLEGRINI - PLAN 1",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  60300,
+        "vto":  7
+    },
+    {
+        "detalle":  "LUZ BV PELLEGRINI - PLAN 2",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  77800,
+        "vto":  20
+    },
+    {
+        "detalle":  "LUZ LOS MOLINOS",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  9500,
+        "vto":  16
+    },
+    {
+        "detalle":  "NETFLIX",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "ENTRETENIMIENTO",
+        "monto":  30300,
+        "vto":  3
+    },
+    {
+        "detalle":  "PATENTE CRV - CONVENIO",
+        "categoria":  "IMPUESTOS",
+        "subcategoria":  "AUTO",
+        "monto":  154500,
+        "vto":  10
+    },
+    {
+        "detalle":  "PATENTE CRV MENSUAL",
+        "categoria":  "IMPUESTOS",
+        "subcategoria":  "AUTO",
+        "monto":  90000,
+        "vto":  null
+    },
+    {
+        "detalle":  "PLAN JEEP",
+        "categoria":  "AHORRO",
+        "subcategoria":  "AHORRO",
+        "monto":  670000,
+        "vto":  10
+    },
+    {
+        "detalle":  "PLAN PILAY PABLO",
+        "categoria":  "INVERSION",
+        "subcategoria":  "INVERSION",
+        "monto":  855300,
+        "vto":  10
+    },
+    {
+        "detalle":  "PLAN PILAY VIRGINIA",
+        "categoria":  "INVERSION",
+        "subcategoria":  "INVERSION",
+        "monto":  655800,
+        "vto":  10
+    },
+    {
+        "detalle":  "SEGURO CRV",
+        "categoria":  "SEGUROS",
+        "subcategoria":  "AUTO",
+        "monto":  263100,
+        "vto":  15
+    },
+    {
+        "detalle":  "SPOTIFY",
+        "categoria":  "SERVICIOS",
+        "subcategoria":  "ENTRETENIMIENTO",
+        "monto":  4300,
+        "vto":  6
+    },
+    {
+        "detalle":  "TARJETA VISA COMAFI",
+        "categoria":  "TARJETAS",
+        "subcategoria":  "TARJETAS",
+        "monto":  324600,
+        "vto":  null
+    },
+    {
+        "detalle":  "TARJETA VISA COMAFI CHICAS",
+        "categoria":  "TARJETAS",
+        "subcategoria":  "TARJETAS",
+        "monto":  210000,
+        "vto":  null
+    },
+    {
+        "detalle":  "TARJETA VISA RIO",
+        "categoria":  "TARJETAS",
+        "subcategoria":  "TARJETAS",
+        "monto":  169400,
+        "vto":  null
+    },
+    {
+        "detalle":  "TARJETA VISA SANTA FE PABLO",
+        "categoria":  "TARJETAS",
+        "subcategoria":  "TARJETAS",
+        "monto":  0,
+        "vto":  null
+    },
+    {
+        "detalle":  "TARJETA VISA SANTA FE VIRGINIA",
+        "categoria":  "TARJETAS",
+        "subcategoria":  "TARJETAS",
+        "monto":  776600,
+        "vto":  null
+    },
+    {
+        "detalle":  "TGI DTO BV PELLEGRINI",
+        "categoria":  "IMPUESTOS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  12250,
+        "vto":  null
+    },
+    {
+        "detalle":  "EXPENSAS DTO BV PELEGRINI -CONVENIO",
+        "categoria":  "EXPENSAS",
+        "subcategoria":  "VIVIENDA",
+        "monto":  368000,
+        "vto":  null
+    }
+]
