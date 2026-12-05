@@ -123,6 +123,41 @@
   .fac tr.per td{background:var(--card2);color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
   .fac tr.mora td{color:#ffb8b2}
   @media(max-width:720px){.fac summary{grid-template-columns:1fr 1fr}}
+  .tabs{overflow-x:auto;scrollbar-width:thin}
+  .tabs button{white-space:nowrap}
+  /* vista anual */
+  .leyenda{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);align-items:center}
+  .leyenda span{display:inline-flex;align-items:center;gap:6px}
+  .cel{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--line)}
+  .cel.ok{background:var(--ok);border-color:var(--ok)}
+  .cel.parcial{background:var(--warn);border-color:var(--warn)}
+  .cel.deuda{background:var(--err);border-color:var(--err)}
+  .cel.pend{background:var(--card2)}
+  .cel.na{background:transparent;border-style:dashed}
+  .cel.sd{background:repeating-linear-gradient(45deg,var(--card2) 0 3px,transparent 3px 6px)}
+  .anual td.c.sd div{background:repeating-linear-gradient(45deg,var(--card2) 0 4px,transparent 4px 8px)}
+  .anual-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+  .anual{min-width:860px;font-size:12.5px}
+  .anual th,.anual td{padding:6px 6px;text-align:center;border-bottom:1px solid var(--line)}
+  .anual th:first-child,.anual td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:1;min-width:230px;max-width:260px;padding-left:12px}
+  .anual td:first-child{font-weight:600;font-size:12px}
+  .anual td:first-child .sub{display:block;color:var(--mut);font-size:10px;font-weight:500}
+  .anual td.c{padding:4px}
+  .anual td.c div{height:26px;border-radius:6px;cursor:default}
+  .anual td.c.ok div{background:var(--ok)}
+  .anual td.c.parcial div{background:var(--warn)}
+  .anual td.c.deuda div{background:var(--err)}
+  .anual td.c.pend div{background:var(--card2)}
+  .anual td.c.na div{border:1px dashed var(--line)}
+  .anual td.c.hoy div{outline:2px solid var(--acc);outline-offset:1px}
+  .anual td.tot{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--err);font-weight:700}
+  .anual tfoot td{font-weight:700;border-top:2px solid var(--line)}
+  @media(max-width:720px){
+    .anual{min-width:640px;font-size:11px}
+    .anual th:first-child,.anual td:first-child{min-width:120px;max-width:140px;padding-left:8px}
+    .anual td:first-child{font-size:10.5px}
+    .anual td.c div{height:22px}
+  }
 </style>
 </head>
 <body>
@@ -150,8 +185,10 @@
 
   <div class="tabs">
     <button id="tb-pagos" class="active" onclick="showTab('pagos')">Pagos fijos</button>
+    <button id="tb-anual" onclick="showTab('anual')">Anual</button>
     <button id="tb-coch" onclick="showTab('cochera')">Cochera Pilay</button>
     <button id="tb-plan" onclick="showTab('planes')">Planes Pilay</button>
+    <button id="tb-luz" onclick="showTab('luz')">Luz EPE</button>
     <button id="tb-ing" onclick="showTab('ingresos')">Ingresos</button>
     <button id="tb-inf" onclick="showTab('informe')">Informe</button>
   </div>
@@ -177,6 +214,25 @@
       <tbody id="bodyPagos"></tbody>
       <tfoot><tr><td class="tot-lbl" colspan="4">Pagado imputado a este mes</td><td class="ref" id="footPag">$0</td><td></td></tr></tfoot>
     </table>
+  </div>
+
+  <!-- ===================== ANUAL ===================== -->
+  <div id="panel-anual" class="panel" hidden>
+    <div class="svhead">
+      <div><h2>Año <span id="anualAnio"></span></h2><div class="sub2">Cada gasto, mes por mes. El año se elige arriba.</div></div>
+      <div class="leyenda"><span><i class="cel ok"></i>Pagado</span><span><i class="cel parcial"></i>Parcial / en curso</span><span><i class="cel deuda"></i>Deuda (venció sin pagar)</span><span><i class="cel pend"></i>A vencer</span><span><i class="cel sd"></i>Sin datos</span><span><i class="cel na"></i>No aplica</span></div>
+    </div>
+    <div id="anualApp"></div>
+  </div>
+
+  <!-- ===================== LUZ EPE ===================== -->
+  <div id="panel-luz" class="panel" hidden>
+    <div class="svhead">
+      <div><h2>Luz EPE</h2><div class="sub2" id="luzAct">Leyendo las cuentas…</div></div>
+      <button class="btn primary" id="btnLuz" onclick="loadEpe(true)">Actualizar desde EPE</button>
+    </div>
+    <div id="luzErr" class="aviso err" hidden></div>
+    <div id="luzApp"><div class="msg">Leyendo las cuentas de EPE…</div></div>
   </div>
 
   <!-- ===================== COCHERA PILAY (Tango) ===================== -->
@@ -254,7 +310,21 @@
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
-  let GASTOS=[], curTab='pagos', COCH=null, PLANES=null;
+  let GASTOS=[], curTab='pagos', COCH=null, PLANES=null, EPE=null;
+  const EPE_URL = "https://n8n.mahra-ai.online/webhook/personal-luz-epe";
+  // Qué gasto de la app es cada concepto de EPE (suministro → tipo de concepto)
+  const EPE_MAPA = {
+    '6431604': { FACTURA:'LUZ BV PELLEGRINI', AVISO:'LUZ BV PELLEGRINI', 'CONVENIO-2025-01':'LUZ BV PELLEGRINI - PLAN 1', 'CONVENIO-2026-01':'LUZ BV PELLEGRINI - PLAN 2' },
+    '6607175': { FACTURA:'LUZ LOS MOLINOS', AVISO:'LUZ LOS MOLINOS' }
+  };
+  function epeGasto(cli,periodo){ const m=EPE_MAPA[String(cli)]; if(!m) return ''; const p=String(periodo||'').split('-');
+    if(p[0]==='FACTURA') return m.FACTURA||''; if(p[0]==='AVISO') return m.AVISO||''; if(p[0]==='CONVENIO') return m['CONVENIO-'+p[1]+'-'+p[2]]||''; return ''; }
+  const esEpe=det=>Object.values(EPE_MAPA).some(m=>Object.values(m).includes(det));
+  function epeConcepto(periodo){ const p=String(periodo||'').split('-');
+    if(p[0]==='FACTURA') return 'Factura '+(+p[2])+'.º bim. '+p[1]+' · cuota '+(+p[3]);
+    if(p[0]==='CONVENIO') return 'Convenio '+p[1]+'-'+p[2]+' · cuota '+(+p[3]);
+    if(p[0]==='AVISO') return 'Aviso de deuda '+(+p[3])+'.º bim. '+p[2];
+    return String(periodo||''); }
   const PILAY_URL = "https://n8n.mahra-ai.online/webhook/personal-planes-pilay";
   let statusMap={}, montoMap={}, fechaMap={}, incomeMap={}, refMap={};
   try{refMap=JSON.parse(localStorage.getItem(RF_KEY))||{}}catch(e){}
@@ -396,31 +466,39 @@
     sY.value=y; sM.value=m; sM.onchange=onPeriodChange; sY.onchange=onPeriodChange;
   }
 
+  const TABS={pagos:'tb-pagos', anual:'tb-anual', cochera:'tb-coch', planes:'tb-plan', luz:'tb-luz', ingresos:'tb-ing', informe:'tb-inf'};
   function showTab(t){
     curTab=t;
-    document.getElementById('panel-pagos').hidden=(t!=='pagos');
-    document.getElementById('panel-cochera').hidden=(t!=='cochera');
-    document.getElementById('panel-planes').hidden=(t!=='planes');
-    document.getElementById('tb-plan').classList.toggle('active',t==='planes');
-    document.getElementById('panel-ingresos').hidden=(t!=='ingresos');
-    document.getElementById('panel-informe').hidden=(t!=='informe');
-    document.getElementById('tb-pagos').classList.toggle('active',t==='pagos');
-    document.getElementById('tb-coch').classList.toggle('active',t==='cochera');
-    document.getElementById('tb-ing').classList.toggle('active',t==='ingresos');
-    document.getElementById('tb-inf').classList.toggle('active',t==='informe');
+    for(const k in TABS){ document.getElementById('panel-'+k).hidden=(t!==k); document.getElementById(TABS[k]).classList.toggle('active',t===k); }
     refresh();
   }
-  function refresh(){ if(curTab==='pagos') renderPagos(); else if(curTab==='cochera') renderCochera(); else if(curTab==='planes') renderPlanes(); else if(curTab==='ingresos') renderIngresos(); else renderInforme(); }
+  function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
 
   /* ---------- datos ---------- */
   const estadoDe=(det,key)=>statusMap[det+'||'+key]||'pendiente';
   // factura de un servicio conectado que vence en el mes "key" (YYYY-MM)
   function facturaDe(det,key){
     const pl=planDe(det); if(pl) return cuotaPilay(pl,det,key);
+    if(EPE&&esEpe(det)) return cuotaEpe(det,key);
     if(det!==COCHERA_DET||!COCH||!Array.isArray(COCH.comprobantes)) return null;
     const fs=COCH.comprobantes.filter(c=>String(c.vencimiento||'').slice(0,7)===key);
     if(!fs.length) return null;
-    return {fuente:'Tango', total:fs.reduce((s,c)=>s+(+c.total||0),0), mora:fs.reduce((s,c)=>s+(+c.mora||0),0), vto:fs[0].vencimiento, numero:'Factura '+fs.map(c=>c.numero).join(', ')};
+    return {fuente:'Tango', deuda:true, total:fs.reduce((s,c)=>s+(+c.total||0),0), mora:fs.reduce((s,c)=>s+(+c.mora||0),0), vto:fs[0].vencimiento, numero:'Factura '+fs.map(c=>c.numero).join(', ')};
+  }
+  // Luz EPE: deuda con vencimiento en el mes (con recargos) o, si todavía no venció, la cuota de la factura
+  function cuotaEpe(det,key){
+    if(statusMap[det+'||'+key]==='pagado') return null;
+    const deu=[], fac=[];
+    Object.values(EPE).forEach(c=>(c.suministros||[]).forEach(s=>{
+      (s.deudas||[]).forEach(d=>{ if(epeGasto(s.cli,d.periodo)===det&&String(d.vto).slice(0,7)===key) deu.push(d); });
+      if(epeGasto(s.cli,'FACTURA')===det) (s.facturas||[]).forEach(f=>{
+        if(f.vto1&&f.vto1.slice(0,7)===key) fac.push({vto:f.vto1,total:+f.imp1||0,txt:'Factura '+f.bim+'.º bim. '+f.anio+' · cuota 1'});
+        if(f.vto2&&f.vto2.slice(0,7)===key) fac.push({vto:f.vto2,total:+f.imp2||0,txt:'Factura '+f.bim+'.º bim. '+f.anio+' · cuota 2'});
+      });
+    }));
+    if(deu.length) return {fuente:'EPE', deuda:true, total:deu.reduce((s,d)=>s+(+d.total||0),0), mora:deu.reduce((s,d)=>s+(+d.recargo||0)+(+d.iva||0),0), vto:deu.map(d=>d.vto).sort()[0], numero:'Deuda EPE: '+deu.map(d=>epeConcepto(d.periodo)).join(' + ')};
+    if(fac.length) return {fuente:'EPE', total:fac.reduce((s,f)=>s+f.total,0), mora:0, vto:fac.map(f=>f.vto).sort()[0], numero:fac.map(f=>f.txt).join(' + ')};
+    return null;
   }
   // Planes Pilay (portal clientes.pilay.com.ar, vía flujo n8n personal)
   const planDe=det=>PLANES?Object.values(PLANES).find(p=>p&&p.gasto===det&&!p.error):null;
@@ -428,7 +506,7 @@
     const g=GASTOS.find(x=>(x.DETALLE||'').trim()===det), dia=String((g&&g['DIA VENCIMIENTO'])||'10').padStart(2,'0');
     if(statusMap[det+'||'+key]==='pagado') return null;
     const its=(pl.deuda||[]).filter(d=>d.periodo===key);
-    if(its.length) return {fuente:'Pilay', total:its.reduce((s,d)=>s+(+d.importe||0),0), mora:0, vto:key+'-'+dia, numero:'Cuota impaga: '+its.map(d=>d.concepto).join(' + ')};
+    if(its.length) return {fuente:'Pilay', deuda:true, total:its.reduce((s,d)=>s+(+d.importe||0),0), mora:0, vto:key+'-'+dia, numero:'Cuota impaga: '+its.map(d=>d.concepto).join(' + ')};
     // mes todavía no emitido: se estima con la última cuota impaga (ordinaria + anticipo de aguinaldo)
     const pers=[...new Set((pl.deuda||[]).filter(d=>!/inter[eé]s/i.test(d.concepto)).map(d=>d.periodo))].sort();
     const ult=pers[pers.length-1], ultPago=(pl.pagos||[]).filter(p=>p.pct>=100).map(p=>p.periodo).sort().pop()||'';
@@ -821,11 +899,111 @@
     }).join('<div style="height:14px"></div>')+'<p class="msg">Los pagos se marcan solos en <b>Pagos fijos</b> cuando Pilay imputa la cuota (puede tardar unos días después de pagar). Las boletas se generan y pagan en el portal de Pilay.</p>';
   }
 
+  /* ---------- VISTA ANUAL ---------- */
+  const INICIO_SEGUIMIENTO='2026-12'; // antes de esto, un mes sin datos no se cuenta como deuda
+  const fmtK=n=>n>=1e6?'$'+(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+'M':'$'+Math.round(n/1e3)+'k';
+  function estadoCelda(g,key){
+    const det=(g.DETALLE||'').trim(), k=det+'||'+key, st=estadoDe(det,key), cargado=!!statusMap[k];
+    if(st==='noaplica') return {c:'na',t:'No aplica'};
+    if(st==='pagado'){
+      const pl=planDe(det), resto=pl?(pl.deuda||[]).filter(d=>d.periodo===key).reduce((s,d)=>s+(+d.importe||0),0):0;
+      const m=montoMap[k], f=fechaMap[k];
+      if(resto>0) return {c:'parcial',t:'Pagado '+(m!=null?fmt(num(m)):'')+' · falta '+fmt(resto),deuda:resto};
+      return {c:'ok',t:'Pagado'+(m!=null?' '+fmt(num(m)):'')+(f?' el '+fdl(f):'')};
+    }
+    const fac=facturaDe(det,key), ref=refOf(g,key);
+    if(!cargado&&key<INICIO_SEGUIMIENTO&&!(fac&&fac.deuda)) return {c:'sd',t:'Sin datos (antes de empezar a usar la app)'};
+    let vto=fac&&fac.vto?fac.vto:'';
+    if(!vto){ const d=parseInt(g['DIA VENCIMIENTO'],10), ult=new Date(+key.slice(0,4),+key.slice(5,7),0).getDate(); vto=key+'-'+String(d>0?Math.min(d,ult):ult).padStart(2,'0'); }
+    if(st==='encurso') return {c:'parcial',t:'En curso · '+fmt(ref)+' · vence el '+fdl(vto)};
+    if(vto<hoyISO()) return {c:'deuda',t:'Adeudado '+fmt(ref)+' · venció el '+fdl(vto)+(fac?' ('+fac.fuente+')':''),deuda:ref};
+    return {c:'pend',t:'A vencer '+fmt(ref)+' · vence el '+fdl(vto)};
+  }
+  function renderAnual(){
+    const y=curPeriod().y, hoyK=hoyISO().slice(0,7);
+    document.getElementById('anualAnio').textContent=y;
+    const box=document.getElementById('anualApp');
+    if(!GASTOS.length){ box.innerHTML='<div class="msg">Cargando la lista de gastos…</div>'; return; }
+    const totMes=Array(12).fill(0); let totAll=0;
+    const filas=GASTOS.map(g=>{
+      const det=(g.DETALLE||'').trim(); let deudaFila=0;
+      const celdas=MESES3.map((mn,m)=>{ const key=keyOf(y,m), e=estadoCelda(g,key);
+        if(e.deuda){ deudaFila+=e.deuda; totMes[m]+=e.deuda; }
+        return `<td class="c ${e.c}${key===hoyK?' hoy':''}" data-t="${esc(det+' · '+MESES[m]+' '+y+': '+e.t)}" title="${esc(MESES[m]+' '+y+': '+e.t)}"><div></div></td>`; }).join('');
+      totAll+=deudaFila;
+      const cat=(g.CATEGORIA||'').toString().trim();
+      return `<tr><td>${esc(det)}${cat?`<span class="sub">${esc(cat)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
+    }).join('');
+    box.innerHTML=`<div class="anual-wrap"><table class="anual"><thead><tr><th>Concepto</th>${MESES3.map(m=>`<th>${m}</th>`).join('')}<th style="text-align:right">Deuda</th></tr></thead><tbody>${filas}</tbody>
+      <tfoot><tr><td>Deuda por mes</td>${totMes.map(v=>`<td class="tot" style="text-align:center;font-size:11px">${v>0?fmtK(v):''}</td>`).join('')}<td class="tot">${fmt(totAll)}</td></tr></tfoot></table></div>
+      <p class="msg">Tocá una celda para ver el detalle. "Deuda" suma lo vencido sin pagar; en los planes Pilay también lo que falta de un mes pagado en parte. Los meses anteriores a diciembre 2026 sin datos se muestran rayados, salvo que el servicio conectado informe deuda.</p>`;
+  }
+  document.addEventListener('click',e=>{ const c=e.target.closest&&e.target.closest('.anual td.c'); if(c) showToast(c.dataset.t,!c.classList.contains('deuda')); });
+
+  /* ---------- LUZ EPE ---------- */
+  async function loadEpe(actualizar){
+    const btn=document.getElementById('btnLuz'), err=document.getElementById('luzErr');
+    if(actualizar){ btn.disabled=true; btn.textContent='Consultando EPE…'; }
+    err.hidden=true;
+    try{
+      const r=await fetch(EPE_URL+(actualizar?'?accion=actualizar':''),{cache:'no-store'});
+      if(!r.ok) throw new Error('el servidor respondió '+r.status);
+      const d=await r.json();
+      if(!d||!d.cuentas||!Object.keys(d.cuentas).length) throw new Error('no hay datos guardados todavía');
+      EPE=d.cuentas;
+      if(actualizar) await leerServidor();
+    }catch(e){
+      err.textContent=(actualizar?'No se pudo actualizar: ':'No se pudieron leer las cuentas: ')+e.message+(EPE?'. Se siguen mostrando los datos anteriores.':'');
+      err.hidden=false;
+    }
+    if(actualizar){ btn.disabled=false; btn.textContent='Actualizar desde EPE'; }
+    if(GASTOS.length||curTab==='luz') refresh();
+  }
+  function renderLuz(){
+    const box=document.getElementById('luzApp'), act=document.getElementById('luzAct');
+    if(!EPE){ act.textContent='Sin datos todavía'; box.innerHTML='<div class="msg">Todavía no hay datos. Tocá <b>Actualizar desde EPE</b>.</div>'; return; }
+    const cs=Object.values(EPE), fechas=cs.map(c=>c.actualizado).filter(Boolean).sort();
+    act.textContent='Oficina Virtual EPE · datos del '+(fechas.length?fechas[0].split(' ').map((x,i)=>i?x:fdl(x)).join(' '):'—');
+    const hoy=hoyISO();
+    const d=t=>`<div style="color:var(--mut);font-size:12px;margin-top:4px">${t}</div>`;
+    box.innerHTML=cs.map(c=>{
+      const av=(c.avisos||[]).length?`<div class="aviso">${c.avisos.map(esc).join(' · ')}</div>`:'';
+      if(!(c.suministros||[]).length) return av||'';
+      return av+c.suministros.map(s=>{
+        const nombre=epeGasto(s.cli,'FACTURA')||('Suministro '+s.cli);
+        const deu=(s.deudas||[]).slice().sort((a,b)=>String(a.vto).localeCompare(String(b.vto)));
+        const tot=deu.reduce((t,x)=>t+(+x.total||0),0), venc=deu.filter(x=>x.vto<hoy), totV=venc.reduce((t,x)=>t+(+x.total||0),0);
+        const rec=venc.reduce((t,x)=>t+(+x.recargo||0)+(+x.iva||0),0);
+        const prox=deu.find(x=>x.vto>=hoy), pag=(s.pagos||[]).slice().sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+        const estCuota=(f,n)=>{ const per='FACTURA-'+f.anio+'-'+String(f.bim).padStart(2,'0')+'-'+String(n).padStart(2,'0');
+          if(deu.some(x=>x.periodo===per)) return (n===1?f.vto1:f.vto2)<hoy?'<span class="est bad">▲ Impaga</span>':'<span class="est warn">● A vencer</span>';
+          const p=pag.find(x=>x.periodo===per); if(p) return `<span class="est good">✓ ${fdl(p.fecha).slice(0,5)}</span>`; return '<span class="est neu">—</span>'; };
+        const filasD=deu.map(x=>{ const g=epeGasto(s.cli,x.periodo); return `<tr><td>${esc(epeConcepto(x.periodo))}${g&&g!==nombre?` <span class="tag">${esc(g.replace(nombre+' - ',''))}</span>`:''}</td><td>${fdl(x.vto)}</td><td>${x.vto<hoy?'<span class="est bad">▲ Vencida</span>':'<span class="est warn">● A vencer</span>'}</td><td class="n">${fm2(x.importe)}</td><td class="n">${(+x.recargo||0)+(+x.iva||0)>0?fm2((+x.recargo||0)+(+x.iva||0)):'—'}</td><td class="n"><b>${fm2(x.total)}</b></td></tr>`; }).join('');
+        const filasF=(s.facturas||[]).slice(0,6).map(f=>`<tr><td>${f.bim}.º bim. ${f.anio}</td><td>${fdl(f.vto1)} · ${fm2(f.imp1)} ${estCuota(f,1)}</td><td>${fdl(f.vto2)} · ${fm2(f.imp2)} ${estCuota(f,2)}</td><td class="n">${fm2((+f.imp1||0)+(+f.imp2||0))}</td></tr>`).join('');
+        const filasP=pag.slice(0,8).map(p=>`<tr><td>${fdl(p.fecha)}</td><td>${esc(epeConcepto(p.periodo))}</td><td>${fdl(p.vto)}</td><td>${esc(String(p.desc||'').replace('PAGADO - ',''))}</td><td class="n">${fm2(p.importe)}</td></tr>`).join('');
+        return `<h3 style="font-size:15px;margin:8px 0 10px">${esc(nombre)} <span style="color:var(--mut);font-weight:500;font-size:12.5px">· suministro ${esc(s.cli)}${s.datos_del?' · datos del '+esc(s.datos_del):''}</span></h3>
+        <div class="kpis">
+          <div class="kpi ${totV>0?'bad':'good'}"><div class="k">Vencido</div><div class="v">${fmt(totV)}</div>${d(venc.length?venc.length+' concepto'+(venc.length>1?'s':'')+' · incluye '+fmt(rec)+' de recargos e IVA':'Nada vencido')}</div>
+          <div class="kpi"><div class="k">Próximo vencimiento</div><div class="v">${prox?fmt(prox.total):'—'}</div>${d(prox?fdl(prox.vto)+' · '+esc(epeConcepto(prox.periodo)):'Sin vencimientos')}</div>
+          <div class="kpi"><div class="k">Deuda total</div><div class="v">${fmt(tot)}</div>${d(deu.length+' concepto'+(deu.length===1?'':'s'))}</div>
+          <div class="kpi"><div class="k">Último pago</div><div class="v">${pag[0]?fmt(pag[0].importe):'—'}</div>${d(pag[0]?fdl(pag[0].fecha)+' · '+esc(String(pag[0].desc||'').replace('PAGADO - ','')):'')}</div>
+        </div>
+        ${deu.length?`<details class="fac" open><summary><span><span class="lb">Qué hay que pagar</span>${deu.length} conceptos</span><span></span><span></span><span></span><span class="num">${fm2(tot)}</span></summary>
+          <table><thead><tr><th>Concepto</th><th>Vence</th><th>Estado</th><th class="n">Importe</th><th class="n">Recargo + IVA</th><th class="n">A pagar</th></tr></thead><tbody>${filasD}</tbody></table></details>`:''}
+        ${filasF?`<details class="fac"><summary><span><span class="lb">Facturas</span>últimas ${Math.min(6,(s.facturas||[]).length)}</span><span></span><span></span><span></span><span class="num"></span></summary>
+          <table><thead><tr><th>Bimestre</th><th>Cuota 1</th><th>Cuota 2</th><th class="n">Total</th></tr></thead><tbody>${filasF}</tbody></table></details>`:''}
+        ${filasP?`<details class="fac"><summary><span><span class="lb">Pagos</span>últimos ${Math.min(8,pag.length)}</span><span></span><span></span><span></span><span class="num"></span></summary>
+          <table><thead><tr><th>Fecha</th><th>Concepto</th><th>Vencía</th><th>Dónde</th><th class="n">Importe</th></tr></thead><tbody>${filasP}</tbody></table></details>`:''}`;
+      }).join('<div style="height:14px"></div>');
+    }).join('<div style="height:18px"></div>')+'<p class="msg">Los pagos se marcan solos en <b>Pagos fijos</b> cuando EPE los informa. Los convenios van a "PLAN 1" (convenio 2025) y "PLAN 2" (convenio 2026).</p>';
+  }
+
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
   initPickers();
   loadPagos(false);
   loadCochera(false);
   loadPilay(false);
+  loadEpe(false);
   leerServidor();
 </script>
 </body>
