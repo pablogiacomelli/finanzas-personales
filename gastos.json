@@ -55,7 +55,9 @@
         "categoria":  "EXPENSAS",
         "subcategoria":  "VIVIENDA",
         "monto":  351700,
-        "vto":  10
+        "vto":  10,
+        "desde":  "2026-05",
+        "hasta":  "2026-10"
     },
     {
         "detalle":  "GAS",
@@ -91,7 +93,8 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "VIVIENDA",
         "monto":  60300,
-        "vto":  7
+        "vto":  7,
+        "hasta":  "2026-09"
     },
     {
         "detalle":  "LUZ BV PELLEGRINI - PLAN 2",

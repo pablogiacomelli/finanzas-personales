@@ -539,10 +539,13 @@
   }
   const estimadoTotal=()=>GASTOS.reduce((s,g)=>s+num(g['MONTO ACTUALIZADO']),0);
   // estimado del mes: excluye los gastos marcados "No aplica" ese mes
-  const estimadoMes=key=>GASTOS.reduce((s,g)=>s+(estadoDe((g.DETALLE||'').trim(),key)==='noaplica'?0:refOf(g,key)),0);
+  // Gastos con inicio/fin (convenios, planes que terminan): fuera de ese rango no existen
+  const fuera=(g,key)=>!!((g.DESDE&&key<g.DESDE)||(g.HASTA&&key>g.HASTA));
+  const activos=key=>GASTOS.filter(g=>!fuera(g,key));
+  const estimadoMes=key=>activos(key).reduce((s,g)=>s+(estadoDe((g.DETALLE||'').trim(),key)==='noaplica'?0:refOf(g,key)),0);
   const pagadoTotal=key=>GASTOS.reduce((s,g)=>s+num(montoMap[(g.DETALLE||'').trim()+'||'+key]),0);
-  function estadoCounts(key){const c={pendiente:0,encurso:0,pagado:0,noaplica:0};GASTOS.forEach(g=>{const e=estadoDe((g.DETALLE||'').trim(),key);c[e]=(c[e]||0)+1;});return c;}
-  const pendienteMonto=key=>GASTOS.reduce((s,g)=>{const e=estadoDe((g.DETALLE||'').trim(),key);return s+((e==='pagado'||e==='noaplica')?0:refOf(g,key));},0);
+  function estadoCounts(key){const c={pendiente:0,encurso:0,pagado:0,noaplica:0};activos(key).forEach(g=>{const e=estadoDe((g.DETALLE||'').trim(),key);c[e]=(c[e]||0)+1;});return c;}
+  const pendienteMonto=key=>activos(key).reduce((s,g)=>{const e=estadoDe((g.DETALLE||'').trim(),key);return s+((e==='pagado'||e==='noaplica')?0:refOf(g,key));},0);
   const ingresosArr=key=>incomeMap[key]||[];
   const ingresosTotal=key=>ingresosArr(key).reduce((s,x)=>s+num(x.monto),0);
   // categoria / subcategoria del gasto (desde la planilla)
@@ -567,7 +570,7 @@
       if(!Array.isArray(d)) throw new Error('formato inesperado');
       GASTOS=d.filter(x=>x&&String(x.detalle||'').trim()).map(x=>({
         DETALLE:String(x.detalle).trim(), CATEGORIA:x.categoria||'', SUBCATEGORIA:x.subcategoria||'',
-        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto), DEBITO:!!x.debito
+        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto), DEBITO:!!x.debito, DESDE:x.desde||'', HASTA:x.hasta||''
       }));
       if(GASTOS.length===0) throw new Error('la lista está vacía');
       refresh();
@@ -583,7 +586,7 @@
     document.getElementById('tblPagos').hidden=false;
     const body=document.getElementById('bodyPagos'); body.innerHTML='';
     const now=new Date(), isCur=(y===now.getFullYear()&&m===now.getMonth());
-    GASTOS.forEach(g=>{
+    activos(key).forEach(g=>{
       const det=(g.DETALLE||'').trim(), sk=det+'||'+key;
       const est=estadoDe(det,key), mto=montoMap[sk], verif=!statusMap[sk]&&est==='pagado'?verificado(det,key):'';
       const fac=facturaDe(det,key), refN=refOf(g,key);
@@ -645,7 +648,7 @@
     sumsPagos();
   }
   function sumsPagos(){
-    const {key}=curPeriod(); const c=estadoCounts(key), n=GASTOS.length;
+    const {key}=curPeriod(); const c=estadoCounts(key), n=activos(key).length;
     const p=n?Math.round(c.pagado/n*100):0, tp=pagadoImputado(key);
     document.getElementById('cntPag').textContent=c.pagado+' / '+n;
     document.getElementById('fillPag').style.width=p+'%';
@@ -914,9 +917,12 @@
 
   /* ---------- VISTA ANUAL ---------- */
   const INICIO_SEGUIMIENTO='2026-12'; // antes de esto, un mes sin datos no se cuenta como deuda
+  // Desde cuándo se sigue un gasto: el primer mes cargado (si es anterior a diciembre 2026) o diciembre 2026
+  function inicioDe(det){ let ini=INICIO_SEGUIMIENTO; const p=det+'||'; for(const k in statusMap){ if(k.indexOf(p)===0){ const m=k.slice(p.length); if(m<ini) ini=m; } } return ini; }
   const fmtK=n=>n>=1e6?'$'+(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+'M':'$'+Math.round(n/1e3)+'k';
   function estadoCelda(g,key){
     const det=(g.DETALLE||'').trim(), k=det+'||'+key, st=estadoDe(det,key), cargado=!!statusMap[k];
+    if(fuera(g,key)) return {c:'na',t:(g.HASTA&&key>g.HASTA)?'Terminado (último mes: '+perTxt(g.HASTA)+')':'Todavía no había empezado (desde '+perTxt(g.DESDE)+')'};
     if(st==='noaplica') return {c:'na',t:'No aplica'};
     if(st==='pagado'){
       const pl=planDe(det), resto=pl?(pl.deuda||[]).filter(d=>d.periodo===key).reduce((s,d)=>s+(+d.importe||0),0):0;
@@ -926,7 +932,7 @@
       return {c:'ok',t:'Pagado'+(m!=null?' '+fmt(num(m)):'')+(f?' el '+fdl(f):'')};
     }
     const fac=facturaDe(det,key), ref=refOf(g,key);
-    if(!cargado&&key<INICIO_SEGUIMIENTO&&!(fac&&fac.deuda)) return {c:'sd',t:'Sin datos (antes de empezar a usar la app)'};
+    if(!cargado&&key<inicioDe(det)&&!(fac&&fac.deuda)) return {c:'sd',t:'Sin datos (antes de empezar a usar la app)'};
     let vto=fac&&fac.vto?fac.vto:'';
     if(!vto){ const d=parseInt(g['DIA VENCIMIENTO'],10), ult=new Date(+key.slice(0,4),+key.slice(5,7),0).getDate(); vto=key+'-'+String(d>0?Math.min(d,ult):ult).padStart(2,'0'); }
     if(st==='encurso') return {c:'parcial',t:'En curso · '+fmt(ref)+' · vence el '+fdl(vto)};
@@ -945,8 +951,8 @@
         if(e.deuda){ deudaFila+=e.deuda; totMes[m]+=e.deuda; }
         return `<td class="c ${e.c}${key===hoyK?' hoy':''}" data-t="${esc(det+' · '+MESES[m]+' '+y+': '+e.t)}" title="${esc(MESES[m]+' '+y+': '+e.t)}"><div></div></td>`; }).join('');
       totAll+=deudaFila;
-      const cat=(g.CATEGORIA||'').toString().trim();
-      return `<tr><td>${esc(det)}${cat?`<span class="sub">${esc(cat)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
+      const cat=(g.CATEGORIA||'').toString().trim(), fin=g.HASTA&&g.HASTA<hoyK?' · terminó en '+perTxt(g.HASTA).toLowerCase():'';
+      return `<tr><td>${esc(det)}${cat||fin?`<span class="sub">${esc(cat+fin)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
     }).join('');
     box.innerHTML=`<div class="anual-wrap"><table class="anual"><thead><tr><th>Concepto</th>${MESES3.map(m=>`<th>${m}</th>`).join('')}<th style="text-align:right">Deuda</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr><td>Deuda por mes</td>${totMes.map(v=>`<td class="tot" style="text-align:center;font-size:11px">${v>0?fmtK(v):''}</td>`).join('')}<td class="tot">${fmt(totAll)}</td></tr></tfoot></table></div>
