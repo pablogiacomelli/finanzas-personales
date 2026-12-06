@@ -187,7 +187,8 @@
         "categoria":  "TARJETAS",
         "subcategoria":  "TARJETAS",
         "monto":  169400,
-        "vto":  null
+        "vto":  null,
+        "hasta":  "2026-06"
     },
     {
         "detalle":  "TARJETA VISA SANTA FE PABLO",
