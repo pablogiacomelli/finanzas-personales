@@ -142,6 +142,8 @@
   .anual th:first-child,.anual td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:1;min-width:230px;max-width:260px;padding-left:12px}
   .anual td:first-child{font-weight:600;font-size:12px}
   .anual td:first-child .sub{display:block;color:var(--mut);font-size:10px;font-weight:500}
+  .anual button.concepto{all:unset;cursor:pointer;font:inherit;color:inherit;border-bottom:1px dotted var(--mut)}
+  .anual button.concepto:hover,.anual button.concepto:focus-visible{color:var(--acc,#7cc4ff);outline:none}
   .anual td.c{padding:4px}
   .anual td.c div{height:26px;border-radius:6px;cursor:default}
   .anual td.c.ok div{background:var(--ok)}
@@ -328,6 +330,10 @@
   const PILAY_URL = "https://n8n.mahra-ai.online/webhook/personal-planes-pilay";
   let statusMap={}, montoMap={}, fechaMap={}, incomeMap={}, refMap={};
   try{refMap=JSON.parse(localStorage.getItem(RF_KEY))||{}}catch(e){}
+  // Conceptos terminados que marca Pablo desde la app: {DETALLE: 'AAAA-MM' (último mes) | '' (reactivado)}. Pisa el "hasta" de gastos.json.
+  const FN_KEY="pf-fin-v1"; let finMap={};
+  try{finMap=JSON.parse(localStorage.getItem(FN_KEY))||{}}catch(e){}
+  function aplicarFin(){ GASTOS.forEach(g=>{ const d=(g.DETALLE||'').trim(); g.HASTA=(d in finMap)?finMap[d]:(g.HASTA_JSON||''); }); }
   try{statusMap=JSON.parse(localStorage.getItem(ST_KEY))||{}}catch(e){}
   try{montoMap=JSON.parse(localStorage.getItem(MT_KEY))||{}}catch(e){}
   try{fechaMap=JSON.parse(localStorage.getItem(FE_KEY))||{}}catch(e){}
@@ -367,6 +373,7 @@
       f[c]=JSON.stringify(v); });
     for(const d in refMap){ if(refMap[d]!=null) f['ref|'+d]=JSON.stringify(num(refMap[d])); }
     for(const m in incomeMap){ if(Array.isArray(incomeMap[m])&&incomeMap[m].length) f['ingresos|'+m]=JSON.stringify(incomeMap[m]); }
+    for(const d in finMap){ if(typeof finMap[d]==='string') f['fin|'+d]=JSON.stringify(finMap[d]); }
     return f;
   }
   function aplicarServidor(filas){
@@ -378,7 +385,9 @@
         statusMap[k]=v.estado||'pendiente'; if(v.monto!=null) montoMap[k]=v.monto; else delete montoMap[k]; if(v.fecha) fechaMap[k]=v.fecha; else delete fechaMap[k]; }
       else if(p[0]==='ref') refMap[p.slice(1).join('|')]=v;
       else if(p[0]==='ingresos') incomeMap[p[1]]=v;
+      else if(p[0]==='fin'&&typeof v==='string') finMap[p.slice(1).join('|')]=v;
     }
+    localStorage.setItem(FN_KEY,JSON.stringify(finMap)); aplicarFin();
     localStorage.setItem(ST_KEY,JSON.stringify(statusMap)); localStorage.setItem(MT_KEY,JSON.stringify(montoMap));
     localStorage.setItem(FE_KEY,JSON.stringify(fechaMap)); localStorage.setItem(IN_KEY,JSON.stringify(incomeMap)); localStorage.setItem(RF_KEY,JSON.stringify(refMap));
   }
@@ -584,8 +593,9 @@
       if(!Array.isArray(d)) throw new Error('formato inesperado');
       GASTOS=d.filter(x=>x&&String(x.detalle||'').trim()).map(x=>({
         DETALLE:String(x.detalle).trim(), CATEGORIA:x.categoria||'', SUBCATEGORIA:x.subcategoria||'',
-        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto), DEBITO:!!x.debito, DESDE:x.desde||'', HASTA:x.hasta||''
+        "MONTO ACTUALIZADO":x.monto||0, "DIA VENCIMIENTO":x.vto==null?'':String(x.vto), DEBITO:!!x.debito, DESDE:x.desde||'', HASTA:x.hasta||'', HASTA_JSON:x.hasta||''
       }));
+      aplicarFin();
       if(GASTOS.length===0) throw new Error('la lista está vacía');
       refresh();
     }catch(e){
@@ -971,14 +981,35 @@
         return `<td class="c ${e.c}${key===hoyK?' hoy':''}" data-t="${esc(det+' · '+MESES[m]+' '+y+': '+e.t)}" title="${esc(MESES[m]+' '+y+': '+e.t)}"><div></div></td>`; }).join('');
       totAll+=deudaFila;
       const cat=(g.CATEGORIA||'').toString().trim(), fin=g.HASTA&&g.HASTA<hoyK?' · terminó en '+perTxt(g.HASTA).toLowerCase():'';
-      return `<tr><td>${esc(det)}${cat||fin?`<span class="sub">${esc(cat+fin)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
+      return `<tr><td><button class="concepto" data-det="${encodeURIComponent(det)}" title="Marcar como terminado / reactivar">${esc(det)}</button>${cat||fin?`<span class="sub">${esc(cat+fin)}</span>`:''}</td>${celdas}<td class="tot">${deudaFila>0?fmt(deudaFila):''}</td></tr>`;
     }).join('');
     const toggle=nTerm?`<div style="display:flex;justify-content:flex-end;margin:-4px 0 8px"><button class="btn" style="font-size:12px;padding:6px 12px" onclick="localStorage.setItem('pf-ver-terminados','${verTerm?'0':'1'}');renderAnual()">${verTerm?'Ocultar terminados':'Mostrar terminados ('+nTerm+')'}</button></div>`:'';
     box.innerHTML=toggle+`<div class="anual-wrap"><table class="anual"><thead><tr><th>Concepto</th>${MESES3.map(m=>`<th>${m}</th>`).join('')}<th style="text-align:right">Deuda</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr><td>Deuda por mes</td>${totMes.map(v=>`<td class="tot" style="text-align:center;font-size:11px">${v>0?fmtK(v):''}</td>`).join('')}<td class="tot">${fmt(totAll)}</td></tr></tfoot></table></div>
-      <p class="msg">Tocá una celda para ver el detalle. "Deuda" suma lo vencido sin pagar; en los planes Pilay también lo que falta de un mes pagado en parte. Los meses anteriores a diciembre 2026 sin datos se muestran rayados, salvo que el servicio conectado informe deuda.</p>`;
+      <p class="msg">Tocá una celda para ver el detalle. Tocá el nombre de un concepto para marcarlo como terminado (o reactivarlo). "Deuda" suma lo vencido sin pagar; en los planes Pilay también lo que falta de un mes pagado en parte. Los meses anteriores a diciembre 2026 sin datos se muestran rayados, salvo que el servicio conectado informe deuda.</p>`;
   }
-  document.addEventListener('click',e=>{ const c=e.target.closest&&e.target.closest('.anual td.c'); if(c) showToast(c.dataset.t,!c.classList.contains('deuda')); });
+  document.addEventListener('click',e=>{ const c=e.target.closest&&e.target.closest('.anual td.c'); if(c) showToast(c.dataset.t,!c.classList.contains('deuda'));
+    const b=e.target.closest&&e.target.closest('.anual button.concepto'); if(b) openFinModal(decodeURIComponent(b.dataset.det)); });
+  // Terminar / reactivar un concepto desde la app (se guarda en el servidor como fin|DETALLE, sin tocar gastos.json)
+  function openFinModal(det){
+    const g=gastoBy(det); if(!g) return;
+    let bg=document.getElementById('finBg');
+    if(!bg){ bg=document.createElement('div'); bg.id='finBg'; bg.className='modal-bg'; document.body.appendChild(bg); bg.addEventListener('click',e=>{ if(e.target===bg) bg.style.display='none'; }); }
+    const hoyK=hoyISO().slice(0,7), act=g.HASTA||'';
+    const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
+    const sug=act||(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));
+    bg.innerHTML=`<div class="modal"><h3>${esc(det)}</h3>
+      <p class="msub">${act?'Está marcado como terminado: el último mes es '+esc(perTxt(act).toLowerCase())+'.':'Está activo.'} Un concepto terminado se oculta en la vista Anual y deja de aparecer en Pagos fijos después del último mes. Los meses anteriores no cambian.</p>
+      <label class="msub" for="finIn">Último mes con pago</label>
+      <input type="month" id="finIn" class="txt-in" value="${sug}" max="2099-12">
+      <div class="mact" style="margin-top:14px"><span>${act?'<button class="btn" id="finReact">Reactivar</button>':''}</span>
+        <span><button class="btn" id="finCancel">Cancelar</button> <button class="btn primary" id="finOk">${act?'Cambiar':'Marcar terminado'}</button></span></div></div>`;
+    bg.style.display='flex';
+    const listo=(v,msg)=>{ finMap[det]=v; _save(FN_KEY,finMap); aplicarFin(); bg.style.display='none'; refresh(); showToast(msg,true); };
+    document.getElementById('finOk').onclick=()=>{ const v=document.getElementById('finIn').value; if(!/^\d{4}-\d{2}$/.test(v)) return; listo(v,det+' · terminado en '+perTxt(v).toLowerCase()+(v<hoyK?'':' (se oculta cuando pase ese mes)')); };
+    document.getElementById('finCancel').onclick=()=>{ bg.style.display='none'; };
+    const r=document.getElementById('finReact'); if(r) r.onclick=()=>listo('',det+' · reactivado');
+  }
 
   /* ---------- LUZ EPE ---------- */
   async function loadEpe(actualizar){
