@@ -182,6 +182,7 @@
       <button class="nav" style="width:auto;padding:0 12px;font-size:12.5px" onclick="pedirClave()" title="Cargar la clave para guardar en el servidor">🔑 Clave</button>
       <span id="ioStatus" style="font-size:11.5px;color:var(--mut)"></span>
       <span id="syncStatus" style="font-size:11.5px;color:var(--mut)">Conectando con el servidor…</span>
+      <span id="appVer" style="font-size:10.5px;color:var(--mut);opacity:.7;margin-left:8px"></span>
     </span>
   </div>
 
@@ -309,6 +310,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
+  const APP_VER="05/12/2026 b"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -1069,7 +1071,16 @@
     }).join('<div style="height:18px"></div>')+'<p class="msg">Los pagos se marcan solos en <b>Pagos fijos</b> cuando EPE los informa. Los convenios van a "PLAN 1" (convenio 2025) y "PLAN 2" (convenio 2026).</p>';
   }
 
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  // Service worker: se revisa si hay versión nueva al abrir y al volver a la app; si cambia, se recarga una vez sola
+  if('serviceWorker' in navigator){
+    const habiaSW=!!navigator.serviceWorker.controller; let recargado=false;
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+      reg.update().catch(()=>{});
+      document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') reg.update().catch(()=>{}); });
+    }).catch(()=>{});
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(habiaSW&&!recargado){ recargado=true; location.reload(); } });
+  }
+  { const v=document.getElementById('appVer'); if(v) v.textContent='Versión '+APP_VER; }
   initPickers();
   loadPagos(false);
   loadCochera(false);
