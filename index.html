@@ -244,7 +244,7 @@
   <div id="panel-expensas" class="panel" hidden>
     <div class="svhead">
       <div><h2>Expensas</h2><div class="sub2" id="expAct">Los Molinos y Bv. Pellegrini 2430</div></div>
-      <button class="btn primary" id="btnExp" onclick="actualizarExpensas()">Actualizar Los Molinos</button>
+      <button class="btn primary" id="btnExp" onclick="actualizarExpensas()">Actualizar expensas</button>
     </div>
     <div id="expErr" class="aviso err" hidden></div>
     <div id="expApp"></div>
@@ -332,7 +332,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
-  const APP_VER="10/12/2026 c"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
+  const APP_VER="10/12/2026 d"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -1127,11 +1127,12 @@
     btn.disabled=true; btn.textContent='Consultando…'; err.hidden=true;
     try{
       const r=await fetch(EXPENSAS_URL,{cache:'no-store'}); if(!r.ok) throw new Error('el servidor respondió '+r.status);
-      const d=await r.json(); if(!d||!d.ok||!d.molinos) throw new Error('respuesta inválida');
+      const d=await r.json(); if(!d||!d.ok||!d.molinos||!d.pellegrini) throw new Error('respuesta inválida');
       await leerServidor();
-      showToast(d.molinos.error?'No se pudo consultar Los Molinos':'Los Molinos: datos del '+fechaHora(d.molinos.ok),!d.molinos.error);
+      const mal=[d.molinos.error&&'Los Molinos',d.pellegrini.error&&'Pellegrini'].filter(Boolean);
+      showToast(mal.length?'No se pudo consultar '+mal.join(' ni '):'Expensas actualizadas',!mal.length);
     }catch(e){ err.textContent='No se pudo actualizar: '+e.message+'.'; err.hidden=false; }
-    btn.disabled=false; btn.textContent='Actualizar Los Molinos';
+    btn.disabled=false; btn.textContent='Actualizar expensas';
     if(curTab==='expensas') renderExpensas();
   }
   function renderExpensas(){
@@ -1143,7 +1144,7 @@
       const c=resumenGasto(detConv,y);
       return `<h3 style="font-size:15px;margin:8px 0 10px">${titulo}</h3>
         <div class="kpis">
-          ${sitio&&sitio.ok?`<div class="kpi ${sitio.saldo>1?'bad':'good'}"><div class="k">Deuda según el sitio</div><div class="v">${fmt(sitio.saldo)}</div>${subKpi('Con intereses · al '+fdl(sitio.al)+(sitio.pagos>0?' · ya descontó '+fmt(sitio.pagos):''))}</div>`:''}
+          ${sitio&&sitio.ok?`<div class="kpi ${sitio.saldo>1?'bad':'good'}"><div class="k">Deuda según el sitio</div><div class="v">${fmt(sitio.saldo)}</div>${subKpi('Con intereses · al '+fdl(sitio.al)+(sitio.pagos>0?' · ya descontó '+fmt(sitio.pagos):'')+(sitio.legales>0?' · sin contar '+sitio.legales+' cuotas en legales':''))}</div>`:''}
           <div class="kpi ${r.deuda>0?'bad':'good'}"><div class="k">Vencido sin pagar</div><div class="v">${fmt(r.deuda)}</div>${subKpi(r.meses?r.meses+(r.meses>1?' meses':' mes')+' · sin intereses posteriores':'Nada vencido')}</div>
           <div class="kpi"><div class="k">A vencer</div><div class="v">${fmt(r.vence)}</div>${subKpi(r.proximo?'Vence el '+fdl(r.proximo):'Sin vencimientos cargados')}</div>
           ${det==='EXPENSAS MOLINOS'?'':kpiUltimo(r)}
@@ -1152,7 +1153,7 @@
     document.getElementById('expApp').innerHTML=
       uno(tituloBloque('Los Molinos','Country Club · unidad M46','https://simplesolutions.com.ar/losmolinoscc/'),'EXPENSAS MOLINOS','EXPENSAS MOLINOS - CONVENIO',mol)+
       '<div style="height:18px"></div>'+
-      uno(tituloBloque('Pellegrini 2430','Palacio Pellegrini 20 B · Aedificare','https://grupoaedificare.consorcioweb.ar/cuotas'),'EXPENSAS DTO BV PELEGRINI','EXPENSAS DTO BV PELEGRINI -CONVENIO');
+      uno(tituloBloque('Pellegrini 2430','Palacio Pellegrini 20 B · Aedificare','https://grupoaedificare.consorcioweb.ar/cuotas'),'EXPENSAS DTO BV PELEGRINI','EXPENSAS DTO BV PELEGRINI -CONVENIO',impMap.AEDIFICARE||null);
   }
 
   /* ---------- IMPUESTOS (API y TGI) ---------- */
