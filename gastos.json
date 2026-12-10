@@ -11,7 +11,7 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  7900,
-        "vto":  3,
+        "vto":  18,
         "debito":  true
     },
     {
@@ -78,7 +78,7 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  6900,
-        "vto":  3,
+        "vto":  10,
         "debito":  true
     },
     {
@@ -115,7 +115,7 @@
         "categoria":  "SERVICIOS",
         "subcategoria":  "ENTRETENIMIENTO",
         "monto":  30300,
-        "vto":  3,
+        "vto":  10,
         "debito":  true
     },
     {
