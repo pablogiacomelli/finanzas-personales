@@ -192,6 +192,7 @@
     <button id="tb-coch" onclick="showTab('cochera')">Cochera Pilay</button>
     <button id="tb-plan" onclick="showTab('planes')">Planes Pilay</button>
     <button id="tb-luz" onclick="showTab('luz')">Luz EPE</button>
+    <button id="tb-exp" onclick="showTab('expensas')">Expensas</button>
     <button id="tb-imp" onclick="showTab('impuestos')">Impuestos</button>
     <button id="tb-ing" onclick="showTab('ingresos')">Ingresos</button>
     <button id="tb-inf" onclick="showTab('informe')">Informe</button>
@@ -237,6 +238,14 @@
     </div>
     <div id="luzErr" class="aviso err" hidden></div>
     <div id="luzApp"><div class="msg">Leyendo las cuentas de EPE…</div></div>
+  </div>
+
+  <!-- ===================== EXPENSAS (Los Molinos y Pellegrini) ===================== -->
+  <div id="panel-expensas" class="panel" hidden>
+    <div class="svhead">
+      <div><h2>Expensas</h2><div class="sub2" id="expAct">Los Molinos y Bv. Pellegrini 2430</div></div>
+    </div>
+    <div id="expApp"></div>
   </div>
 
   <!-- ===================== IMPUESTOS (API y TGI) ===================== -->
@@ -321,7 +330,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
-  const APP_VER="10/12/2026 a"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
+  const APP_VER="10/12/2026 b"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -498,13 +507,13 @@
     sY.value=y; sM.value=m; sM.onchange=onPeriodChange; sY.onchange=onPeriodChange;
   }
 
-  const TABS={pagos:'tb-pagos', anual:'tb-anual', cochera:'tb-coch', planes:'tb-plan', luz:'tb-luz', impuestos:'tb-imp', ingresos:'tb-ing', informe:'tb-inf'};
+  const TABS={pagos:'tb-pagos', anual:'tb-anual', cochera:'tb-coch', planes:'tb-plan', luz:'tb-luz', expensas:'tb-exp', impuestos:'tb-imp', ingresos:'tb-ing', informe:'tb-inf'};
   function showTab(t){
     curTab=t;
     for(const k in TABS){ document.getElementById('panel-'+k).hidden=(t!==k); document.getElementById(TABS[k]).classList.toggle('active',t===k); }
     refresh();
   }
-  function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, impuestos:renderImpuestos, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
+  function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, expensas:renderExpensas, impuestos:renderImpuestos, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
 
   /* ---------- datos ---------- */
   const estadoDe=(det,key)=>statusMap[det+'||'+key]||(verificado(det,key)?'pagado':'pendiente');
@@ -1084,6 +1093,51 @@
     }).join('<div style="height:18px"></div>')+'<p class="msg">Los pagos se marcan solos en <b>Pagos fijos</b> cuando EPE los informa. Los convenios van a "PLAN 1" (convenio 2025) y "PLAN 2" (convenio 2026).</p>';
   }
 
+  // Bloque común de Expensas e Impuestos: tarjetas y detalle mes por mes de un gasto en el año elegido
+  const subKpi=x=>`<div style="color:var(--mut);font-size:11.5px;margin-top:3px">${x}</div>`;
+  const tituloBloque=(n,d,url)=>`${n} <span style="color:var(--mut);font-weight:500;font-size:12.5px">· ${d}</span>${url?` <a href="${url}" target="_blank" rel="noopener" style="color:var(--acc);font-weight:500;font-size:12.5px;margin-left:6px;white-space:nowrap">Abrir el sitio ↗</a>`:''}`;
+  function resumenGasto(det,y){
+    const g=gastoBy(det), hoyK=hoyISO().slice(0,7); if(!g) return null;
+    const r={deuda:0,meses:0,vence:0,proximo:'',dudoso:0,ult:null,filas:[]};
+    for(let m=0;m<12;m++){
+      const key=keyOf(y,m), k=det+'||'+key, cargado=!!statusMap[k], e=estadoCelda(g,key), fila=filaServidor('pago|'+det+'|'+key);
+      if(e.c==='na'||e.c==='sd'||(!cargado&&key>hoyK)) continue;
+      const monto=montoMap[k], fecha=fechaMap[k]||'', ref=refOf(g,key), falta=Math.max(0,ref-num(monto||0));
+      if((e.c==='ok'||e.c==='parcial')&&fecha&&(!r.ult||fecha>=r.ult.fecha)) r.ult={fecha,monto};
+      let est, imp=cargado?fmt(ref):'—';
+      if(e.c==='ok'){ est='<span class="est good">✓ Pagado</span>'; imp=monto!=null?fmt(num(monto)):'—'; }
+      else if(!cargado){ est='<span class="est neu">● Sin verificar</span>'; r.dudoso++; }
+      else if(e.c==='deuda'){ est='<span class="est bad">▲ Impago</span>'; r.deuda+=ref; r.meses++; }
+      else if(e.c==='parcial'){ est='<span class="est warn">● En parte</span>'; imp=monto!=null?fmt(num(monto))+' de '+fmt(ref):fmt(ref); r.deuda+=falta; r.meses++; }
+      else { est='<span class="est warn">● A vencer</span>'; r.vence+=ref; if(fila.vto&&(!r.proximo||fila.vto<r.proximo)) r.proximo=fila.vto; }
+      r.filas.push(`<tr><td>${MESES[m]}</td><td>${est}</td><td class="n">${imp}</td><td style="white-space:nowrap">${e.c!=='ok'&&fila.vto?(fila.vto<hoyISO()?'venció ':'vence ')+fdl(fila.vto):(fecha?fdl(fecha):'—')}</td><td style="color:var(--mut);font-size:12px">${esc(fila.detalle||'')}</td></tr>`);
+    }
+    return r;
+  }
+  const tablaGasto=(r,y,titulo,abierto)=>`<details class="fac"${abierto?' open':''}><summary><span><span class="lb">${titulo}</span>${y}</span><span></span><span></span><span></span><span class="num"></span></summary>
+    <div style="overflow-x:auto"><table><thead><tr><th>Mes</th><th>Estado</th><th class="n">Importe</th><th>Fecha</th><th>Detalle</th></tr></thead><tbody>${r.filas.join('')||'<tr><td colspan="5">Sin datos de este año</td></tr>'}</tbody></table></div></details>`;
+  const kpiUltimo=r=>`<div class="kpi"><div class="k">Último pago con fecha</div><div class="v">${r.ult&&r.ult.monto!=null?fmt(num(r.ult.monto)):'—'}</div>${subKpi(r.ult?fdl(r.ult.fecha):'Sin fecha de pago cargada')}</div>`;
+
+  /* ---------- EXPENSAS (Los Molinos y Pellegrini) ---------- */
+  function renderExpensas(){
+    const y=curPeriod().y;
+    document.getElementById('expAct').textContent='Los Molinos y Bv. Pellegrini 2430 · año '+y;
+    const uno=(titulo,det,detConv,sinUltimo)=>{
+      const r=resumenGasto(det,y); if(!r) return '';
+      const c=resumenGasto(detConv,y);
+      return `<h3 style="font-size:15px;margin:8px 0 10px">${titulo}</h3>
+        <div class="kpis">
+          <div class="kpi ${r.deuda>0?'bad':'good'}"><div class="k">Vencido sin pagar</div><div class="v">${fmt(r.deuda)}</div>${subKpi(r.meses?r.meses+(r.meses>1?' meses':' mes')+' · sin intereses posteriores':'Nada vencido')}</div>
+          <div class="kpi"><div class="k">A vencer</div><div class="v">${fmt(r.vence)}</div>${subKpi(r.proximo?'Vence el '+fdl(r.proximo):'Sin vencimientos cargados')}</div>
+          ${sinUltimo?'':kpiUltimo(r)}
+        </div>${tablaGasto(r,y,'Mes por mes',true)}${c&&c.filas.length?tablaGasto(c,y,'Convenio',false):''}`;
+    };
+    document.getElementById('expApp').innerHTML=
+      uno(tituloBloque('Los Molinos','Country Club · unidad M46','https://simplesolutions.com.ar/losmolinoscc/'),'EXPENSAS MOLINOS','EXPENSAS MOLINOS - CONVENIO',true)+
+      '<div style="height:18px"></div>'+
+      uno(tituloBloque('Pellegrini 2430','Palacio Pellegrini 20 B · Aedificare','https://grupoaedificare.consorcioweb.ar/cuotas'),'EXPENSAS DTO BV PELEGRINI','EXPENSAS DTO BV PELEGRINI -CONVENIO');
+  }
+
   /* ---------- IMPUESTOS (API y TGI) ---------- */
   // El sitio de TGI solo se puede consultar desde la PC de Pablo: el botón abre el programa local (enlace finanzas-tgi:)
   // y espera a que ese programa guarde el resultado en el servidor. En el teléfono se ve lo último consultado.
@@ -1111,46 +1165,28 @@
     if(curTab==='impuestos') renderImpuestos();
   }
   function renderImpuestos(){
-    const y=curPeriod().y, hoyK=hoyISO().slice(0,7), btn=document.getElementById('btnTgi'), act=document.getElementById('impAct');
+    const y=curPeriod().y, btn=document.getElementById('btnTgi'), act=document.getElementById('impAct');
     const tgi=impMap.TGI||null;
     btn.hidden=esMovil;
     act.textContent='API y TGI del departamento de Bv. Pellegrini · año '+y+(esMovil?' · TGI se actualiza desde la compu':'');
-    const sub=x=>`<div style="color:var(--mut);font-size:11.5px;margin-top:3px">${x}</div>`;
-    const bloque=(titulo,det,extra,pie)=>{
-      const g=gastoBy(det); if(!g) return '';
-      let deuda=0, dudoso=0, ult=null; const filas=[];
-      for(let m=0;m<12;m++){
-        const key=keyOf(y,m), k=det+'||'+key, cargado=!!statusMap[k], e=estadoCelda(g,key), fila=filaServidor('pago|'+det+'|'+key);
-        if(e.c==='na'||(!cargado&&key>hoyK)||e.c==='sd') continue;
-        const monto=montoMap[k], fecha=fechaMap[k]||'';
-        if(e.c==='ok'&&fecha&&(!ult||fecha>=ult.fecha)) ult={fecha,monto};
-        let est;
-        if(e.c==='ok') est='<span class="est good">✓ Pagado</span>';
-        else if(!cargado){ est='<span class="est neu">● Sin verificar</span>'; dudoso++; }
-        else if(e.c==='deuda'){ est='<span class="est bad">▲ Impago</span>'; deuda+=e.deuda||0; }
-        else if(e.c==='parcial') est='<span class="est warn">● En curso</span>';
-        else est='<span class="est warn">● A vencer</span>';
-        const imp=e.c==='ok'?(monto!=null?fmt(num(monto)):'—'):(cargado?fmt(refOf(g,key)):'—');
-        filas.push(`<tr><td>${MESES[m]}</td><td>${est}</td><td class="n">${imp}</td><td>${fecha?fdl(fecha):(fila.vto&&e.c!=='ok'?'vence '+fdl(fila.vto):'—')}</td><td style="color:var(--mut);font-size:12px">${esc(fila.detalle||'')}</td></tr>`);
-      }
-      return `<h3 style="font-size:15px;margin:8px 0 10px">${titulo}</h3>
-        <div class="kpis">
-          ${extra(deuda,dudoso)}
-          <div class="kpi"><div class="k">Último pago con fecha</div><div class="v">${ult&&ult.monto!=null?fmt(num(ult.monto)):'—'}</div>${sub(ult?fdl(ult.fecha):'Sin fecha de pago cargada')}</div>
-        </div>
-        <details class="fac" open><summary><span><span class="lb">Mes por mes</span>${y}</span><span></span><span></span><span></span><span class="num"></span></summary>
-          <div style="overflow-x:auto"><table><thead><tr><th>Mes</th><th>Estado</th><th class="n">Importe</th><th>Fecha</th><th>Detalle</th></tr></thead><tbody>${filas.join('')||'<tr><td colspan="5">Sin datos de este año</td></tr>'}</tbody></table></div></details>${pie||''}`;
-    };
     const aviso=tgi&&tgi.error?`<div class="aviso">La última consulta de TGI (${esc(fechaHora(tgi.intento))}) falló: ${esc(tgi.error)}.${tgi.ok?' Se muestran los datos del '+esc(fechaHora(tgi.ok))+'.':''}</div>`:'';
+    const rt=resumenGasto('TGI DTO BV PELLEGRINI',y), ra=resumenGasto('API DTO BV PELLEGRINI',y);
+    if(!rt||!ra){ document.getElementById('impApp').innerHTML='<div class="msg">Cargando la lista de gastos…</div>'; return; }
+    const hay=tgi&&tgi.ok&&tgi.total!=null, tot=hay?+tgi.total:0, h3=x=>`<h3 style="font-size:15px;margin:8px 0 10px">${x}</h3>`;
     document.getElementById('impApp').innerHTML=aviso+
-      bloque('TGI <span style="color:var(--mut);font-weight:500;font-size:12.5px">· Tasa General de Inmuebles, Municipalidad de Santa Fe</span>','TGI DTO BV PELLEGRINI',deuda=>{
-        const hay=tgi&&tgi.ok&&tgi.total!=null, tot=hay?+tgi.total:0;
-        return `<div class="kpi ${hay?(tot>0?'bad':'good'):''}"><div class="k">Deuda según la Municipalidad</div><div class="v">${hay?fmt(tot):'—'}</div>${sub(hay?(tgi.asentado?'Pagos asentados al '+fdl(tgi.asentado):''):'Todavía no se consultó')}</div>
-          <div class="kpi"><div class="k">Última consulta</div><div class="v">${hay?esc(fechaHora(tgi.ok)):'—'}</div>${sub(esMovil?'Se actualiza desde la compu':'Con el botón Actualizar TGI')}</div>`; })+
+      h3(tituloBloque('TGI','Tasa General de Inmuebles, Municipalidad de Santa Fe'))+
+      `<div class="kpis">
+        <div class="kpi ${hay?(tot>0?'bad':'good'):''}"><div class="k">Deuda según la Municipalidad</div><div class="v">${hay?fmt(tot):'—'}</div>${subKpi(hay?(tgi.asentado?'Pagos asentados al '+fdl(tgi.asentado):''):'Todavía no se consultó')}</div>
+        <div class="kpi"><div class="k">Última consulta</div><div class="v">${hay?esc(fechaHora(tgi.ok)):'—'}</div>${subKpi(esMovil?'Se actualiza desde la compu':'Con el botón Actualizar TGI')}</div>
+        ${kpiUltimo(rt)}
+      </div>`+tablaGasto(rt,y,'Mes por mes',true)+
       '<div style="height:18px"></div>'+
-      bloque('API <span style="color:var(--mut);font-weight:500;font-size:12.5px">· Impuesto Inmobiliario, Provincia de Santa Fe</span>','API DTO BV PELLEGRINI',(deuda,dudoso)=>
-        `<div class="kpi ${deuda>0?'bad':(dudoso?'warnv':'good')}"><div class="k">Impago cargado</div><div class="v">${fmt(deuda)}</div>${sub(dudoso?dudoso+(dudoso>1?' meses':' mes')+' sin verificar':'Todo lo cargado está pagado')}</div>`,
-        '<p class="msg">API todavía no tiene consulta automática: se ve lo que está cargado en Pagos fijos.</p>');
+      h3(tituloBloque('API','Impuesto Inmobiliario, Provincia de Santa Fe','https://www.santafe.gob.ar/e-in-liq-deuda/'))+
+      `<div class="kpis">
+        <div class="kpi ${ra.deuda>0?'bad':(ra.dudoso?'warnv':'good')}"><div class="k">Vencido sin pagar</div><div class="v">${fmt(ra.deuda)}</div>${subKpi(ra.dudoso?ra.dudoso+(ra.dudoso>1?' meses':' mes')+' sin verificar':'Todo lo cargado está pagado')}</div>
+        ${kpiUltimo(ra)}
+      </div>`+tablaGasto(ra,y,'Mes por mes',true)+
+      '<p class="msg">El sitio de API pide confirmar "No soy un robot", así que no se puede consultar solo: se abre con el enlace de arriba y el resultado se carga en Pagos fijos.</p>';
   }
 
   // Service worker: se revisa si hay versión nueva al abrir y al volver a la app; si cambia, se recarga una vez sola
