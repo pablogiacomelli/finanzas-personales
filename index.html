@@ -343,7 +343,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
-  const APP_VER="10/12/2026 e"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
+  const APP_VER="10/12/2026 f"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -439,11 +439,30 @@
     }catch(e){ estadoSync('Sin conexión con el servidor: se usa lo guardado en este navegador',true); }
   }
   function programarSync(){ clearTimeout(syncT); syncT=setTimeout(sincronizar,800); }
-  async function sincronizar(){
-    if(serverRows===null||syncando) return;
+  // Lo cargado en este navegador que todavía no está en el servidor
+  function cambiosPendientes(){
     const loc=filasLocales(), cambios=[];
     for(const c in loc){ if(loc[c]!==serverRows[c]) cambios.push({clave:c,valor:JSON.parse(loc[c])}); }
     for(const c in serverRows){ if(!(c in loc)&&c.indexOf('imp|')!==0) cambios.push({clave:c,valor:null}); }
+    return cambios;
+  }
+  // Refresco automático: con la app a la vista, vuelve a leer todo cada 5 minutos y al volver a la ventana.
+  // No lee si hay algo sin guardar o si se está escribiendo, para no pisar lo que se está cargando.
+  let ultLectura=Date.now();
+  async function refrescoAuto(){
+    if(document.visibilityState!=='visible'||Date.now()-ultLectura<300000) return;
+    const a=document.activeElement; if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+    if(syncando||serverRows===null) return;
+    if([...document.querySelectorAll('.modal-bg')].some(m=>m.style.display==='flex')) return;
+    ultLectura=Date.now();
+    if(cambiosPendientes().length){ sincronizar(); return; }
+    await leerServidor(); loadCochera(false); loadPilay(false); loadEpe(false);
+  }
+  document.addEventListener('visibilitychange',refrescoAuto);
+  setInterval(refrescoAuto,60000);
+  async function sincronizar(){
+    if(serverRows===null||syncando) return;
+    const cambios=cambiosPendientes();
     if(!cambios.length) return;
     const key=localStorage.getItem(KEY_K)||'';
     if(!key){ estadoSync('Falta la clave (🔑): los cambios quedan solo en este navegador',true); return; }
