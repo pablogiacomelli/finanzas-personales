@@ -192,6 +192,7 @@
     <button id="tb-coch" onclick="showTab('cochera')">Cochera Pilay</button>
     <button id="tb-plan" onclick="showTab('planes')">Planes Pilay</button>
     <button id="tb-luz" onclick="showTab('luz')">Luz EPE</button>
+    <button id="tb-gas" onclick="showTab('gas')">Gas</button>
     <button id="tb-exp" onclick="showTab('expensas')">Expensas</button>
     <button id="tb-imp" onclick="showTab('impuestos')">Impuestos</button>
     <button id="tb-ing" onclick="showTab('ingresos')">Ingresos</button>
@@ -238,6 +239,16 @@
     </div>
     <div id="luzErr" class="aviso err" hidden></div>
     <div id="luzApp"><div class="msg">Leyendo las cuentas de EPE…</div></div>
+  </div>
+
+  <!-- ===================== GAS (Litoral Gas) ===================== -->
+  <div id="panel-gas" class="panel" hidden>
+    <div class="svhead">
+      <div><h2>Gas</h2><div class="sub2" id="gasAct">Litoral Gas · Bv. Pellegrini 2430</div></div>
+      <button class="btn primary" id="btnGas" onclick="actualizarGas()">Actualizar gas</button>
+    </div>
+    <div id="gasErr" class="aviso err" hidden></div>
+    <div id="gasApp"></div>
   </div>
 
   <!-- ===================== EXPENSAS (Los Molinos y Pellegrini) ===================== -->
@@ -332,7 +343,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
-  const APP_VER="10/12/2026 d"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
+  const APP_VER="10/12/2026 e"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -351,6 +362,7 @@
     if(p[0]==='CONVENIO') return 'Convenio '+p[1]+'-'+p[2]+' · cuota '+(+p[3]);
     if(p[0]==='AVISO') return 'Aviso de deuda '+(+p[3])+'.º bim. '+p[2];
     return String(periodo||''); }
+  const GAS_URL = "https://n8n.mahra-ai.online/webhook/personal-gas";
   const EXPENSAS_URL = "https://n8n.mahra-ai.online/webhook/personal-expensas";
   const PILAY_URL = "https://n8n.mahra-ai.online/webhook/personal-planes-pilay";
   let statusMap={}, montoMap={}, fechaMap={}, incomeMap={}, refMap={};
@@ -510,13 +522,13 @@
     sY.value=y; sM.value=m; sM.onchange=onPeriodChange; sY.onchange=onPeriodChange;
   }
 
-  const TABS={pagos:'tb-pagos', anual:'tb-anual', cochera:'tb-coch', planes:'tb-plan', luz:'tb-luz', expensas:'tb-exp', impuestos:'tb-imp', ingresos:'tb-ing', informe:'tb-inf'};
+  const TABS={pagos:'tb-pagos', anual:'tb-anual', cochera:'tb-coch', planes:'tb-plan', luz:'tb-luz', gas:'tb-gas', expensas:'tb-exp', impuestos:'tb-imp', ingresos:'tb-ing', informe:'tb-inf'};
   function showTab(t){
     curTab=t;
     for(const k in TABS){ document.getElementById('panel-'+k).hidden=(t!==k); document.getElementById(TABS[k]).classList.toggle('active',t===k); }
     refresh();
   }
-  function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, expensas:renderExpensas, impuestos:renderImpuestos, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
+  function refresh(){ const R={pagos:renderPagos, anual:renderAnual, cochera:renderCochera, planes:renderPlanes, luz:renderLuz, gas:renderGas, expensas:renderExpensas, impuestos:renderImpuestos, ingresos:renderIngresos, informe:renderInforme}; (R[curTab]||renderPagos)(); }
 
   /* ---------- datos ---------- */
   const estadoDe=(det,key)=>statusMap[det+'||'+key]||(verificado(det,key)?'pagado':'pendiente');
@@ -1120,6 +1132,33 @@
   const tablaGasto=(r,y,titulo,abierto)=>`<details class="fac"${abierto?' open':''}><summary><span><span class="lb">${titulo}</span>${y}</span><span></span><span></span><span></span><span class="num"></span></summary>
     <div style="overflow-x:auto"><table><thead><tr><th>Mes</th><th>Estado</th><th class="n">Importe</th><th>Fecha</th><th>Detalle</th></tr></thead><tbody>${r.filas.join('')||'<tr><td colspan="5">Sin datos de este año</td></tr>'}</tbody></table></div></details>`;
   const kpiUltimo=r=>`<div class="kpi"><div class="k">Último pago con fecha</div><div class="v">${r.ult&&r.ult.monto!=null?fmt(num(r.ult.monto)):'—'}</div>${subKpi(r.ult?fdl(r.ult.fecha):'Sin fecha de pago cargada')}</div>`;
+
+  /* ---------- GAS (Litoral Gas, Pellegrini) ---------- */
+  async function actualizarGas(){
+    const btn=document.getElementById('btnGas'), err=document.getElementById('gasErr');
+    btn.disabled=true; btn.textContent='Consultando…'; err.hidden=true;
+    try{
+      const r=await fetch(GAS_URL,{cache:'no-store'}); if(!r.ok) throw new Error('el servidor respondió '+r.status);
+      const d=await r.json(); if(!d||!d.ok||!d.gas) throw new Error('respuesta inválida');
+      await leerServidor();
+      showToast(d.gas.error?'No se pudo consultar Litoral Gas':'Gas actualizado',!d.gas.error);
+    }catch(e){ err.textContent='No se pudo actualizar: '+e.message+'.'; err.hidden=false; }
+    btn.disabled=false; btn.textContent='Actualizar gas';
+    if(curTab==='gas') renderGas();
+  }
+  function renderGas(){
+    const y=curPeriod().y, s=impMap.GAS||null, r=resumenGasto('GAS',y), box=document.getElementById('gasApp');
+    document.getElementById('gasAct').textContent='Litoral Gas · Bv. Pellegrini 2430 · año '+y;
+    if(!r){ box.innerHTML='<div class="msg">Cargando la lista de gastos…</div>'; return; }
+    const hay=s&&s.ok, px=hay?s.proximo:null;
+    box.innerHTML=(s&&s.error?`<div class="aviso">La última consulta (${esc(fechaHora(s.intento))}) falló: ${esc(s.error)}.${s.ok?' Se muestran los datos del '+esc(fechaHora(s.ok))+'.':''}</div>`:'')+
+      `<div class="kpis">
+        <div class="kpi ${hay?(s.saldo>1?'bad':'good'):''}"><div class="k">Deuda según Litoral Gas</div><div class="v">${hay?fmt(s.saldo):'—'}</div>${subKpi(hay?'Consultada el '+fechaHora(s.ok):'Todavía no se consultó')}</div>
+        <div class="kpi"><div class="k">Próximo vencimiento</div><div class="v">${px?fmt(px.monto):'—'}</div>${subKpi(px?fdl(px.vto)+(px.plan?' · cuota del plan de pagos':''):'Sin vencimientos')}</div>
+        ${kpiUltimo(r)}
+      </div>`+tablaGasto(r,y,'Mes por mes',true)+
+      '<p class="msg">Cada mes es el de vencimiento de la factura. <a href="https://www.litoralgas.com.ar/ov/login" target="_blank" rel="noopener" style="color:var(--acc)">Abrir la Oficina Virtual ↗</a></p>';
+  }
 
   /* ---------- EXPENSAS (Los Molinos y Pellegrini) ---------- */
   async function actualizarExpensas(){
