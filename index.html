@@ -343,7 +343,7 @@
   const EST = [["pendiente","⏳ Pendiente"],["encurso","🔵 En curso"],["pagado","✅ Pagado"],["noaplica","⊘ No aplica"]];
   const CATS = ["Utilidades Bocatta","Utilidades MAHRA","Sueldo Virginia","Sueldo Gerencia ARJE SRL","Prestamos","Otros"];
   const CAT_COLORS = ["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8"];
-  const APP_VER="10/12/2026 f"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
+  const APP_VER="11/12/2026 a"; // cambiarla en cada publicación: se ve al lado del estado de sincronización
   const ST_KEY="pf-status-v1", MT_KEY="pf-monto-v1", FE_KEY="pf-fecha-v1", IN_KEY="pf-ingresos-v1", PER_KEY="pf-period", RF_KEY="pf-referencia-v1";
   const PALETTE=["#3fd08a","#4f8cff","#a98bff","#f5b64b","#f2685f","#7d8aa8","#2dd4bf","#e879f9","#facc15","#60a5fa","#fb7185","#34d399"];
 
@@ -1020,8 +1020,9 @@
     if(st==='encurso'){ const rs=resumenDe(det,key), m=montoMap[k];
       if(rs) return {c:'parcial',t:'Pagó '+fmt(num(m||0))+' de '+fmt(rs.saldo)+' (mínimo '+fmt(rs.minimo)+(num(m||0)<rs.minimo?', no cubrió el mínimo':'')+') · vencía el '+fdl(rs.vto)};
       return {c:'parcial',t:'En curso · '+fmt(ref)+' · vence el '+fdl(vto)}; }
-    if(vto<hoyISO()) return {c:'deuda',t:'Adeudado '+fmt(ref)+' · venció el '+fdl(vto)+(fac?' ('+fac.fuente+')':''),deuda:ref};
-    return {c:'pend',t:'A vencer '+fmt(ref)+' · vence el '+fdl(vto)};
+    const est=(!cargado&&!fac)?' (monto estimado: no hay datos de este mes)':'';
+    if(vto<hoyISO()) return {c:'deuda',t:'Adeudado '+fmt(ref)+' · venció el '+fdl(vto)+(fac?' ('+fac.fuente+')':'')+est,deuda:ref};
+    return {c:'pend',t:'A vencer '+fmt(ref)+' · vence el '+fdl(vto)+est};
   }
   function renderAnual(){
     const y=curPeriod().y, hoyK=hoyISO().slice(0,7);
